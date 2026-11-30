@@ -16,7 +16,8 @@ namespace LiveChat.ViewModels
         bool IsEdited,
         bool IsDeleted,
         bool CanEdit,
-        bool CanDelete)
+        bool CanDelete,
+        bool MentionsMe)
     {
         public static ChatMessageViewModel From(MessageEntry entry) => new(
             entry.Id,
@@ -28,6 +29,7 @@ namespace LiveChat.ViewModels
             entry.IsEdited,
             entry.IsDeleted,
             entry.CanEdit,
-            entry.CanDelete);
+            entry.CanDelete,
+            entry.MentionsViewer);
     }
 }

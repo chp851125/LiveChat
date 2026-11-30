@@ -1,5 +1,4 @@
 using LiveChat.Controllers;
-using LiveChat.Models;
 using LiveChat.Services;
 using LiveChat.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -66,6 +65,21 @@ namespace LiveChat.Hubs
         public Task<ChatResultViewModel> DeleteMessage(Guid messageId) =>
             ChangeMessage(() => _messageService.Delete(messageId, UserId));
 
+        /// <summary>@提及選單的成員清單。非成員回傳空清單。</summary>
+        public IReadOnlyList<MentionCandidateViewModel> GetMentionCandidates(Guid channelId)
+        {
+            try
+            {
+                return _messageService.GetMentionCandidates(channelId, UserId)
+                    .Select(MentionCandidateViewModel.From)
+                    .ToList();
+            }
+            catch (BusinessRuleException)
+            {
+                return Array.Empty<MentionCandidateViewModel>();
+            }
+        }
+
         /// <summary>取得呼叫者眼中的一則訊息（僅限頻道成員）。</summary>
         public ChatResultViewModel GetMessage(Guid messageId)
         {
@@ -119,6 +133,9 @@ namespace LiveChat.Hubs
         /// <summary>呼叫者加入的每個頻道的未讀數。</summary>
         public IReadOnlyDictionary<Guid, int> GetUnreadCounts() => _readMarkerService.GetUnreadCounts(UserId);
 
+        /// <summary>有「提及呼叫者的未讀訊息」的頻道。</summary>
+        public IReadOnlyCollection<Guid> GetUnreadMentions() => _readMarkerService.GetUnreadMentionChannels(UserId);
+
         public IReadOnlyList<Guid> GetOnlineUsers() => _connections.GetOnlineUserIds();
 
         /// <summary>通知頻道內其他人「正在輸入」。不能在該頻道發送訊息的人不通知。</summary>
@@ -148,22 +165,30 @@ namespace LiveChat.Hubs
                 .UserTyping(channelId, UserId, Context.User!.Identity!.Name!);
         }
 
-        // 成功：回傳結果給發送者，並通知頻道內的其他連線；違反規則：只回錯誤給發送者
-        private async Task<ChatResultViewModel> ChangeMessage(Func<Message> change)
+        // 成功：回傳結果給發送者，並通知頻道內的其他連線與被提及的人；違反規則：只回錯誤給發送者
+        private async Task<ChatResultViewModel> ChangeMessage(Func<MessageWriteResult> change)
         {
-            Message message;
+            MessageWriteResult result;
             try
             {
-                message = change();
+                result = change();
             }
             catch (BusinessRuleException ex)
             {
                 return ChatResultViewModel.Failure(ex.Message);
             }
 
+            var message = result.Message;
             await Clients
                 .GroupExcept(ChatGroupSynchronizer.GroupName(message.ChannelId), Context.ConnectionId)
                 .MessageChanged(message.ChannelId, message.Id);
+
+            if (result.Mention is { } mention)
+            {
+                // 送到對方的所有連線，不論對方正在看哪一頁
+                var targets = mention.UserIds.SelectMany(_connections.GetConnectionIds).ToList();
+                await Clients.Clients(targets).Mentioned(message.ChannelId, message.Id, mention.Text);
+            }
 
             return GetMessage(message.Id);
         }

@@ -77,8 +77,8 @@ body {
   border: 1px solid #fff;
 }
 
-/* 禁言、封存的即時通知：浮在畫面上方，不推擠聊天室版面 */
-.live-notice {
+/* 即時通知（禁言、封存、提及）：浮在畫面上方，不推擠聊天室版面 */
+.live-notices {
   position: fixed;
   top: 0.5rem;
   left: 50%;
@@ -87,10 +87,33 @@ body {
   z-index: 1080;
 }
 
-/* 從搜尋結果跳到的訊息 */
+/* 提及自己的訊息、從搜尋結果跳到的訊息 */
+.chat-message.is-mentioned {
+  background-color: var(--bs-warning-bg-subtle);
+}
+
 .chat-message.is-focused {
   outline: 2px solid var(--bs-primary);
   outline-offset: -2px;
+}
+
+/* @提及選單：編輯框下方直接展開；訊息輸入框的選單浮在上方 */
+.mention-menu {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.mention-above > .mention-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1030;
+}
+
+/* list-group 的 display 會蓋掉 hidden 屬性 */
+.mention-menu[hidden] {
+  display: none;
 }
 
 /* 稽核紀錄的時間、操作者、動作不換行，窄畫面改用橫向捲動 */

@@ -25,17 +25,22 @@ namespace LiveChat.Services
         /// <summary>取得某人眼中的指定訊息（不屬於該頻道的 Id 忽略）。僅限成員。</summary>
         IReadOnlyList<MessageEntry> GetMessagesByIds(Guid channelId, Guid userId, IReadOnlyCollection<Guid> messageIds);
 
-        /// <summary>讓指定訊息出現在畫面上的分頁游標（給 GetMessages）；最新一頁或找不到回傳 null。僅限成員。</summary>
-        Guid? GetPageCursor(Guid channelId, Guid userId, Guid messageId);
-
         /// <summary>目前不能在此頻道發送的原因（封存、禁言）；可以發送回傳 null。不含限流與內容檢查。</summary>
         string? GetSendRestriction(Guid channelId, Guid userId);
 
-        Message Send(Guid channelId, Guid userId, string content);
+        /// <summary>讓指定訊息出現在畫面上的分頁游標（給 GetMessages）；最新一頁或找不到回傳 null。僅限成員。</summary>
+        Guid? GetPageCursor(Guid channelId, Guid userId, Guid messageId);
 
-        Message Edit(Guid messageId, Guid userId, string content);
+        /// <summary>可在此頻道 @提及的人：自己以外的成員。僅限成員。</summary>
+        IReadOnlyList<User> GetMentionCandidates(Guid channelId, Guid userId);
+
+        /// <summary>發送，並依內容寫入 MentionUserIds。</summary>
+        MessageWriteResult Send(Guid channelId, Guid userId, string content);
+
+        /// <summary>編輯，並重新解析 MentionUserIds；只回報這次新增的提及。</summary>
+        MessageWriteResult Edit(Guid messageId, Guid userId, string content);
 
         /// <summary>軟刪除。刪除他人訊息會寫入稽核紀錄。</summary>
-        Message Delete(Guid messageId, Guid userId);
+        MessageWriteResult Delete(Guid messageId, Guid userId);
     }
 }

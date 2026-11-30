@@ -31,7 +31,8 @@ namespace LiveChat.Controllers
                 Joinable = _channelService.GetJoinableChannels(userId),
                 Directs = _channelService.GetDirectConversations(userId),
                 DirectCandidates = _channelService.GetDirectCandidates(userId),
-                UnreadCounts = _readMarkerService.GetUnreadCounts(userId)
+                UnreadCounts = _readMarkerService.GetUnreadCounts(userId),
+                MentionedChannelIds = _readMarkerService.GetUnreadMentionChannels(userId)
             });
         }
 

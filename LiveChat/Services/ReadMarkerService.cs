@@ -28,7 +28,17 @@ namespace LiveChat.Services
             && !message.IsDeleted
             && (lastReadAt is null || message.CreatedAt > lastReadAt);
 
-        public IReadOnlyDictionary<Guid, int> GetUnreadCounts(Guid userId)
+        public IReadOnlyDictionary<Guid, int> GetUnreadCounts(Guid userId) =>
+            GetUnreadMessages(userId).ToDictionary(x => x.Key, x => x.Value.Count);
+
+        public IReadOnlyCollection<Guid> GetUnreadMentionChannels(Guid userId) =>
+            GetUnreadMessages(userId)
+                .Where(x => x.Value.Any(m => m.MentionUserIds.Contains(userId)))
+                .Select(x => x.Key)
+                .ToHashSet();
+
+        // 加入的每個頻道的未讀訊息
+        private Dictionary<Guid, List<Message>> GetUnreadMessages(Guid userId)
         {
             var channelIds = _members.Find(x => x.UserId == userId).Select(x => x.ChannelId).ToHashSet();
             var lastReads = _readMarkers
@@ -44,7 +54,7 @@ namespace LiveChat.Services
                 id =>
                 {
                     DateTime? lastReadAt = lastReads.TryGetValue(id, out var value) ? value : null;
-                    return messages[id].Count(x => IsUnread(x, userId, lastReadAt));
+                    return messages[id].Where(x => IsUnread(x, userId, lastReadAt)).ToList();
                 });
         }
 

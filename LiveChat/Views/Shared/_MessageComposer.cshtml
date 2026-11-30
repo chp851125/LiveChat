@@ -1,7 +1,7 @@
 @model LiveChat.ViewModels.ChannelViewModel
 @{
     var disabled = Model.SendRestriction is not null;
-    var enabledPlaceholder = $"輸入訊息（最多 {LiveChat.Services.MessageService.MaxContentLength} 字）";
+    var enabledPlaceholder = $"輸入訊息，@ 可提及成員（最多 {LiveChat.Services.MessageService.MaxContentLength} 字）";
     const string disabledPlaceholder = "目前無法發送訊息";
 }
 
@@ -9,10 +9,13 @@
 <form id="messageForm" method="post">
     <p class="alert alert-warning py-2 mb-2" id="sendRestriction" hidden="@(!disabled)">@Model.SendRestriction</p>
     <div class="d-flex align-items-end gap-2">
-        <textarea id="messageInput" class="form-control" rows="2" required disabled="@disabled"
-                  aria-label="訊息內容" aria-describedby="sendRestriction"
-                  data-enabled-placeholder="@enabledPlaceholder" data-disabled-placeholder="@disabledPlaceholder"
-                  placeholder="@(disabled ? disabledPlaceholder : enabledPlaceholder)"></textarea>
+        @* mention.js 在輸入框後面插入成員選單 *@
+        <div class="flex-grow-1 position-relative mention-above">
+            <textarea id="messageInput" class="form-control" rows="2" required disabled="@disabled"
+                      aria-label="訊息內容" aria-describedby="sendRestriction"
+                      data-enabled-placeholder="@enabledPlaceholder" data-disabled-placeholder="@disabledPlaceholder"
+                      placeholder="@(disabled ? disabledPlaceholder : enabledPlaceholder)"></textarea>
+        </div>
         <button type="submit" class="btn btn-primary text-nowrap" disabled
                 data-restricted="@(disabled ? "true" : "false")">送出</button>
     </div>

@@ -60,9 +60,16 @@
     </header>
     @if (User.Identity?.IsAuthenticated == true)
     {
-        <div class="alert alert-warning alert-dismissible shadow live-notice" id="liveNotice" role="alert" hidden>
-            <span id="liveNoticeText"></span>
-            <button type="button" class="btn-close" id="liveNoticeClose" aria-label="關閉"></button>
+        <div class="live-notices">
+            <div class="alert alert-warning alert-dismissible shadow mb-2" id="liveNotice" role="alert" hidden>
+                <span id="liveNoticeText"></span>
+                <button type="button" class="btn-close" id="liveNoticeClose" aria-label="關閉"></button>
+            </div>
+            <div class="alert alert-info alert-dismissible shadow mb-2" id="mentionNotice" role="status" hidden>
+                <span class="text-break" id="mentionNoticeText"></span>
+                <a class="alert-link text-nowrap" id="mentionNoticeLink" href="#">前往查看</a>
+                <button type="button" class="btn-close" id="mentionNoticeClose" aria-label="關閉"></button>
+            </div>
         </div>
     }
     <div class="container">

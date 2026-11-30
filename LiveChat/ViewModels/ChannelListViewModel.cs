@@ -14,5 +14,8 @@ namespace LiveChat.ViewModels
         public IReadOnlyList<User> DirectCandidates { get; init; } = Array.Empty<User>();
 
         public IReadOnlyDictionary<Guid, int> UnreadCounts { get; init; } = new Dictionary<Guid, int>();
+
+        /// <summary>有提及我的未讀訊息的頻道。</summary>
+        public IReadOnlyCollection<Guid> MentionedChannelIds { get; init; } = Array.Empty<Guid>();
     }
 }

@@ -24,6 +24,7 @@ namespace LiveChat.ViewComponents
                 Joined = _channelService.GetJoinedChannels(userId),
                 Directs = _channelService.GetDirectConversations(userId),
                 UnreadCounts = _readMarkerService.GetUnreadCounts(userId),
+                MentionedChannelIds = _readMarkerService.GetUnreadMentionChannels(userId),
                 CurrentChannelId = currentChannelId
             });
         }
