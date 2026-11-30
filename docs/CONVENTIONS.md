@@ -114,18 +114,43 @@
 - 分頁：每頁 `MessageService.PageSize`（50）則，游標為訊息 Id（網址 `?before=`）。
 - 未讀判定唯一來源：`ReadMarkerService.IsUnread`；進入聊天室（成員）呼叫 `MarkAsRead`。
 - 異動 `Message` 經由 `MessageService`、異動 `ReadMarker` 經由 `ReadMarkerService`（各自的靜態鎖）。
-- 發送時尚未解析 `@提及`，`MentionUserIds` 為空。
+- `Send`、`Edit`、`Delete` 回傳 `MessageWriteResult`（`Message`、需要通知時的 `Mention`）。
+
+## @提及
+
+- 需求未明訂、已確認的規則：
+  - 發送與編輯都解析 `@帳號` 寫入 `MentionUserIds`，只認目前的頻道成員，不含自己；編輯只通知新增的人。
+  - 提及標記＝該頻道有「提及我的未讀訊息」（`GetUnreadMentionChannels`，未讀判定同 R10），讀過即消失；因此編輯舊的已讀訊息加上提及只有即時通知，沒有標記。
+- 解析唯一來源 `MentionParser`：不分大小寫；`@` 前面緊接英數字或底線（例如電子郵件）不算，後面可直接接中文。
+- 輸入選單 `wwwroot/js/mention.js`（`window.mentionMenu.attach(textarea, loadCandidates)`），輸入框與編輯框共用；成員清單向 `GetMentionCandidates` 取得，不寫在頁面上。
+- 通知文字由 `MessageService` 產生且不含訊息內容；`ChatHub` 送 `Mentioned` 到對方所有連線，`realtime.js` 顯示在 `#mentionNotice`（正在看該頻道最新頁時不顯示）。離線期間的通知不補送。
+- 清單項目放 `_MentionBadge`（放在 `_UnreadBadge` 前；`data-unread-channel` 內兩者都要有）。聊天室中提及自己的訊息以 `.is-mentioned` 與「提及你」標示。
+
+## 訊息搜尋
+
+- `IMessageSearchService` / `SearchController`（`GET /Search?q=`）。
+- 需求未明訂、已確認的規則：範圍是目前是成員的頻道與私訊（含已封存），不含已刪除訊息，Admin 也一樣。
+- 比對訊息內容、不分大小寫；關鍵字去前後空白後 1～100 字；新到舊最多 50 筆（`MaxResults`）。
+- 摘要切成 `TextSegment`，符合處用 `<mark>`；組 HTML 時文字一律編碼。
+- 跳到訊息的網址 `/Channels/Details/{頻道Id}?message={訊息Id}`（搜尋結果與提及通知共用）：分頁游標由 `GetPageCursor` 決定，頁面以 `data-focus-message` 捲動並加 `.is-focused`。
+
+## 錯誤頁與空狀態
+
+- 未處理例外（非 Development）與沒有內容的錯誤狀態都重新執行到 `Home/Error`（`statusCode` 查詢參數）；403 維持純文字。
+- 清單沒有資料時顯示 `<p class="text-muted">` 說明，可以行動時附上下一步。
+- 範本的 Privacy 頁已移除。
 
 ## 即時通訊（`Hubs/`）
 
 - `ChatHub`（路徑 `/hubs/chat`，需登入，沿用 Cookie）是全站唯一的 Hub，也是訊息發送、編輯、刪除的唯一入口，沒有對應的 POST 端點。
-- Hub 方法：`SendMessage`、`EditMessage`、`DeleteMessage`、`GetMessage`、`GetMessagesSince`、`MarkAsRead`、`GetUnreadCounts`、`GetOnlineUsers`、`Typing`、`GetChannelState`（回 `ChatRoomStateViewModel`：`SendRestriction` 與畫面上訊息的最新權限）。回傳訊息結果的方法回 `ChatResultViewModel`（`Succeeded`、`Error`、`Message`），補抓回 `ChatCatchUpViewModel`（`Succeeded`、`Error`、`Messages`）；接住 `BusinessRuleException` 回給呼叫者，不丟 `HubException`。
+- Hub 方法：`SendMessage`、`EditMessage`、`DeleteMessage`、`GetMessage`、`GetMessagesSince`、`MarkAsRead`、`GetUnreadCounts`、`GetUnreadMentions`、`GetMentionCandidates`、`GetOnlineUsers`、`Typing`、`GetChannelState`（回 `ChatRoomStateViewModel`：`SendRestriction` 與畫面上訊息的最新權限）。回傳訊息結果的方法回 `ChatResultViewModel`（`Succeeded`、`Error`、`Message`），補抓回 `ChatCatchUpViewModel`（`Succeeded`、`Error`、`Messages`）；接住 `BusinessRuleException` 回給呼叫者，不丟 `HubException`。
 - 伺服器事件定義在 `IChatClient`。`MessageChanged(channelId, messageId)` 只帶 Id（新增、編輯、刪除共用），收到的人呼叫 `GetMessage` 取得自己眼中的內容與權限；不把訊息內容或權限廣播給整個 Group。
 - 廣播對象是頻道 Group 扣掉發送者連線；發送者由方法回傳值更新畫面。
 - Group 名稱用 `ChatGroupSynchronizer.GroupName`（`channel-{id}`）；加入與移除只由 `ChatGroupSynchronizer`（Singleton）處理。
 - `ChannelService` 寫入 `ChannelMember` 一律經 `AddMember` / `RemoveMember`，它們呼叫 `IChannelMembershipNotifier` 同步 Group。
 - 連線清單存在記憶體，僅支援單一程序。直接改資料檔（含重置測試資料）不會同步已開啟連線的 Group，重新整理頁面即可。
 - 單則傳入上限 128KB（`Program.cs`）；超過會斷線。
+- 提及事件：`Mentioned(channelId, messageId, text)`（被提及者的所有連線）。
 - 其他事件：`UserTyping`（排除輸入者的所有連線）、`PresenceChanged`（全部連線）、`ReadStateChanged`（自己的其他連線）。
 - 管理事件：`MuteChanged(notice)`（當事人的所有連線）、`ChannelArchiveChanged(channelId, isArchived, notice)`（頻道 Group）。通知文字由 Service 產生，`realtime.js` 顯示在 `#liveNotice`；`chat.js` 收到後與每次連線成功時呼叫 `GetChannelState` 更新輸入框與按鈕。禁言到期沒有事件，需重新整理或重連才恢復。
 - 線上狀態唯一來源：`IConnectionTracker`（Singleton，記憶體，不寫 JSON）；同一人所有連線中斷才算離線，沒有緩衝時間（換頁時可能短暫閃一下離線）。連線的加入與移除只由 `ChatGroupSynchronizer` 呼叫；狀態改變時由 `PresenceBroadcaster` 廣播。

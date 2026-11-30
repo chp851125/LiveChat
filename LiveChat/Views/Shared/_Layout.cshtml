@@ -16,7 +16,7 @@
             <div class="container-fluid">
                 <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">LiveChat</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
+                        aria-expanded="false" aria-label="切換導覽選單">
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
@@ -24,15 +24,18 @@
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-controller="Channels" asp-action="Index">頻道</a>
                         </li>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Search" asp-action="Index">搜尋</a>
+                            </li>
+                        }
                         @if (User.IsInRole("Admin"))
                         {
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Index">管理</a>
                             </li>
                         }
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
                     </ul>
                     @if (User.Identity?.IsAuthenticated == true)
                     {
@@ -54,9 +57,16 @@
     </header>
     @if (User.Identity?.IsAuthenticated == true)
     {
-        <div class="alert alert-warning alert-dismissible shadow live-notice" id="liveNotice" role="alert" hidden>
-            <span id="liveNoticeText"></span>
-            <button type="button" class="btn-close" id="liveNoticeClose" aria-label="關閉"></button>
+        <div class="live-notices">
+            <div class="alert alert-warning alert-dismissible shadow mb-2" id="liveNotice" role="alert" hidden>
+                <span id="liveNoticeText"></span>
+                <button type="button" class="btn-close" id="liveNoticeClose" aria-label="關閉"></button>
+            </div>
+            <div class="alert alert-info alert-dismissible shadow mb-2" id="mentionNotice" role="status" hidden>
+                <span class="text-break" id="mentionNoticeText"></span>
+                <a class="alert-link text-nowrap" id="mentionNoticeLink" href="#">前往查看</a>
+                <button type="button" class="btn-close" id="mentionNoticeClose" aria-label="關閉"></button>
+            </div>
         </div>
     }
     <div class="container">
@@ -68,7 +78,7 @@
 
     <footer class="border-top footer text-muted">
         <div class="container">
-            &copy; 2026 - LiveChat - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            &copy; 2026 - LiveChat
         </div>
     </footer>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>

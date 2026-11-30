@@ -1,0 +1,74 @@
+@using LiveChat.Services
+@using LiveChat.ViewModels
+@using Microsoft.AspNetCore.Html
+@model SearchViewModel
+@{
+    ViewData["Title"] = "搜尋訊息";
+}
+@functions {
+    // 片段之間不能有多餘空白（中文會看得出來），所以直接組 HTML；文字一律經過編碼
+    private static IHtmlContent Highlight(IReadOnlyList<TextSegment> segments)
+    {
+        var html = new HtmlContentBuilder();
+        foreach (var segment in segments)
+        {
+            if (segment.IsMatch)
+            {
+                html.AppendHtml("<mark class=\"px-0\">").Append(segment.Text).AppendHtml("</mark>");
+            }
+            else
+            {
+                html.Append(segment.Text);
+            }
+        }
+
+        return html;
+    }
+}
+
+<div class="row">
+    <div class="col-lg-8">
+        <h1 class="h3">搜尋訊息</h1>
+
+        <form asp-action="Index" method="get" class="input-group mb-2" role="search">
+            <input type="search" name="q" value="@Model.Keyword" class="form-control" aria-label="搜尋關鍵字"
+                   placeholder="輸入關鍵字" maxlength="@MessageSearchService.MaxKeywordLength" required autofocus />
+            <button type="submit" class="btn btn-primary">搜尋</button>
+        </form>
+
+        @if (Model.Error is not null)
+        {
+            <div class="alert alert-danger py-2" role="alert">@Model.Error</div>
+        }
+        else if (Model.Results is null)
+        {
+            <p class="text-muted">搜尋你已加入的頻道與私訊，不含已刪除的訊息。</p>
+        }
+        else if (Model.Results.Count == 0)
+        {
+            <p class="text-muted text-break">找不到包含「@Model.Keyword」的訊息。只會搜尋你已加入的頻道與私訊。</p>
+        }
+        else
+        {
+            <p class="small text-muted">
+                @(Model.HasMore
+                    ? $"只顯示最新的 {MessageSearchService.MaxResults} 筆，請用更精確的關鍵字。"
+                    : $"共 {Model.Results.Count} 筆。")
+            </p>
+            <div class="list-group">
+                @foreach (var hit in Model.Results)
+                {
+                    <a class="list-group-item list-group-item-action search-hit" asp-controller="Channels" asp-action="Details"
+                       asp-route-id="@hit.Channel.Id" asp-route-message="@hit.MessageId">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <strong class="text-break">@(hit.Channel.Type == ChannelType.Direct ? "私訊：" : "")@hit.ChannelTitle</strong>
+                            <partial name="_ChannelBadges" model="hit.Channel" />
+                            <span class="small text-muted ms-auto">@hit.SenderName・@hit.CreatedAtText</span>
+                        </div>
+                        <div class="text-break">@Highlight(hit.Snippet)</div>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+</div>

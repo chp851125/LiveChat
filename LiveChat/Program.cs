@@ -51,6 +51,7 @@ builder.Services.AddScoped<IReadMarkerService, ReadMarkerService>();
 builder.Services.AddSingleton<IMessageRateLimiter, MessageRateLimiter>();
 builder.Services.AddScoped<IMuteService, MuteService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddScoped<IMessageSearchService, MessageSearchService>();
 
 // 線上狀態與「正在輸入」（記憶體內）
 builder.Services.AddSingleton<IConnectionTracker, ConnectionTracker>();
@@ -98,6 +99,9 @@ if (!app.Environment.IsDevelopment())
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
+
+// 沒有內容的錯誤狀態（例如 404）顯示中文錯誤頁；403 已自行寫入內容，不受影響
+app.UseStatusCodePagesWithReExecute("/Home/Error", "?statusCode={0}");
 
 app.UseHttpsRedirection();
 app.UseRouting();

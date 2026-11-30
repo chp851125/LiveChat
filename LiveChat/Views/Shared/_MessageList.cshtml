@@ -11,6 +11,7 @@
 <div class="chat-messages border rounded p-2 mb-1" id="chatRoom" data-channel-id="@channelId"
      data-user-id="@User.GetUserId()"
      data-latest="@(Model.Before is null ? "true" : "false")"
+     data-focus-message="@Model.FocusMessageId"
      data-latest-url="@Url.Action("Details", "Channels", new { id = channelId })">
     @if (messagePage.HasOlder)
     {
@@ -32,6 +33,7 @@
             <strong class="text-break" data-field="sender"></strong>
             <time class="small text-muted" data-field="time"></time>
             <span class="small text-muted" data-field="edited" hidden>（已編輯）</span>
+            <span class="badge text-bg-warning" data-field="mentioned" hidden>提及你</span>
         </div>
         <div class="text-muted fst-italic" data-field="deleted" hidden>此訊息已刪除</div>
         <div class="chat-content" data-field="content"></div>

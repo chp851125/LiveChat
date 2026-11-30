@@ -92,13 +92,35 @@ namespace LiveChat.Services
             return ToEntries(found, channel, userId);
         }
 
+        public Guid? GetPageCursor(Guid channelId, Guid userId, Guid messageId)
+        {
+            RequireMemberChannel(channelId, userId);
+            var ids = _messages
+                .Find(x => x.ChannelId == channelId)
+                .OrderBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .Select(x => x.Id)
+                .ToList();
+
+            // 讓指定訊息落在該頁中間
+            var index = ids.IndexOf(messageId);
+            var end = index + PageSize / 2;
+            return index < 0 || end >= ids.Count ? null : ids[end];
+        }
+
+        public IReadOnlyList<User> GetMentionCandidates(Guid channelId, Guid userId)
+        {
+            RequireMemberChannel(channelId, userId);
+            return OtherMembers(channelId, userId);
+        }
+
         public string? GetSendRestriction(Guid channelId, Guid userId)
         {
             var channel = RequireMemberChannel(channelId, userId);
             return FindSendBlock(channel, MuteService.ActiveUntil(_mutes, userId));
         }
 
-        public Message Send(Guid channelId, Guid userId, string content)
+        public MessageWriteResult Send(Guid channelId, Guid userId, string content)
         {
             lock (WriteLock)
             {
@@ -119,14 +141,15 @@ namespace LiveChat.Services
                     ChannelId = channelId,
                     SenderId = userId,
                     Content = normalized,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = DateTime.UtcNow,
+                    MentionUserIds = MentionParser.Parse(normalized, OtherMembers(channelId, userId))
                 };
                 _messages.Add(message);
-                return message;
+                return new MessageWriteResult(message, BuildNotice(channel, userId, message.MentionUserIds));
             }
         }
 
-        public Message Edit(Guid messageId, Guid userId, string content)
+        public MessageWriteResult Edit(Guid messageId, Guid userId, string content)
         {
             lock (WriteLock)
             {
@@ -137,12 +160,16 @@ namespace LiveChat.Services
 
                 message.Content = NormalizeContent(content);
                 message.EditedAt = utcNow;
+                var previous = message.MentionUserIds;
+                message.MentionUserIds = MentionParser.Parse(message.Content, OtherMembers(channel.Id, userId));
                 Save(message);
-                return message;
+
+                var added = message.MentionUserIds.Except(previous).ToList();
+                return new MessageWriteResult(message, BuildNotice(channel, userId, added));
             }
         }
 
-        public Message Delete(Guid messageId, Guid userId)
+        public MessageWriteResult Delete(Guid messageId, Guid userId)
         {
             lock (WriteLock)
             {
@@ -159,8 +186,29 @@ namespace LiveChat.Services
                     RecordDeletion(message, channel, userId);
                 }
 
-                return message;
+                return new MessageWriteResult(message);
             }
+        }
+
+        private List<User> OtherMembers(Guid channelId, Guid userId)
+        {
+            var memberIds = _members.Find(x => x.ChannelId == channelId).Select(x => x.UserId).ToHashSet();
+            return _users
+                .Find(x => x.Id != userId && memberIds.Contains(x.Id))
+                .OrderBy(x => x.UserName)
+                .ToList();
+        }
+
+        private MentionNotice? BuildNotice(Channel channel, Guid senderId, IReadOnlyList<Guid> mentionedIds)
+        {
+            if (mentionedIds.Count == 0)
+            {
+                return null;
+            }
+
+            var sender = _users.GetById(senderId)?.DisplayName ?? "未知使用者";
+            var place = channel.Type == ChannelType.Direct ? "私訊" : $"「{channel.Name}」";
+            return new MentionNotice(mentionedIds, $"{sender} 在{place}提及了你。");
         }
 
         // 不寫入訊息內容：稽核頁的讀者不一定是該頻道成員
@@ -190,7 +238,8 @@ namespace LiveChat.Services
                     x.EditedAt is not null,
                     x.IsDeleted,
                     FindEditBlock(x, channel, userId, muteUntil, utcNow) is null,
-                    FindDeleteBlock(x, channel, userId, isAdmin) is null))
+                    FindDeleteBlock(x, channel, userId, isAdmin) is null,
+                    !x.IsDeleted && x.MentionUserIds.Contains(userId)))
                 .ToList();
         }
 

@@ -33,8 +33,9 @@ window.liveChat = (() => {
         }
     }
 
-    // ---- 未讀數 ----
+    // ---- 未讀數與提及標記 ----
     let unreadCounts = null;
+    let mentionedChannels = new Set();
     let refreshing = false;
     let refreshAgain = false;
 
@@ -46,7 +47,9 @@ window.liveChat = (() => {
         document.querySelectorAll('[data-unread-channel]').forEach((item) => {
             const id = item.dataset.unreadChannel;
             // 正在看的頻道一律不顯示
-            const count = id === currentChannelId && !document.hidden ? 0 : unreadCounts[id] ?? 0;
+            const isViewing = id === currentChannelId && !document.hidden;
+            const count = isViewing ? 0 : unreadCounts[id] ?? 0;
+            item.querySelector('.mention-badge').hidden = isViewing || !mentionedChannels.has(id);
             const badge = item.querySelector('.unread-badge');
             badge.querySelector('[data-field="unreadCount"]').textContent = count > 99 ? '99+' : String(count);
             badge.hidden = count === 0;
@@ -72,7 +75,12 @@ window.liveChat = (() => {
                     break;
                 }
 
-                unreadCounts = await connection.invoke('GetUnreadCounts');
+                const [counts, mentions] = await Promise.all([
+                    connection.invoke('GetUnreadCounts'),
+                    connection.invoke('GetUnreadMentions')
+                ]);
+                unreadCounts = counts;
+                mentionedChannels = new Set(mentions);
                 renderUnread();
             } while (refreshAgain);
         } catch (error) {
@@ -137,6 +145,24 @@ window.liveChat = (() => {
     connection.on('MessageChanged', () => refreshUnread());
     connection.on('ReadStateChanged', () => refreshUnread());
     document.addEventListener('visibilitychange', renderUnread);
+
+    // ---- 提及通知 ----
+    const mentionNotice = document.getElementById('mentionNotice');
+
+    connection.on('Mentioned', (channelId, messageId, text) => {
+        refreshUnread();
+        // 正在看該頻道的最新訊息時，訊息本身就看得到
+        const room = document.getElementById('chatRoom');
+        if (channelId === currentChannelId && room.dataset.latest === 'true' && !document.hidden) {
+            return;
+        }
+
+        document.getElementById('mentionNoticeText').textContent = text;
+        document.getElementById('mentionNoticeLink').href =
+            `/Channels/Details/${encodeURIComponent(channelId)}?message=${encodeURIComponent(messageId)}`;
+        mentionNotice.hidden = false;
+    });
+    document.getElementById('mentionNoticeClose').addEventListener('click', () => { mentionNotice.hidden = true; });
 
     // ---- 管理動作通知（聊天室的停用狀態由 chat.js 處理） ----
     const notice = document.getElementById('liveNotice');

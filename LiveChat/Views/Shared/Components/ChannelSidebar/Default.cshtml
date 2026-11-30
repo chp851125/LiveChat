@@ -17,6 +17,8 @@
                asp-controller="Channels" asp-action="Details" asp-route-id="@channel.Id">
                 <span class="flex-grow-1 text-truncate">@channel.Name</span>
                 <partial name="_ChannelBadges" model="channel" />
+                @* 目前頻道進入時已讀，不顯示提及標記 *@
+                <partial name="_MentionBadge" model="Model.MentionedChannelIds.Contains(channel.Id) && !isCurrent" />
                 <partial name="_UnreadBadge" model="Model.UnreadCounts.GetValueOrDefault(channel.Id)" />
             </a>
         }
@@ -36,6 +38,7 @@
                asp-controller="Channels" asp-action="Details" asp-route-id="@direct.Channel.Id">
                 <span class="flex-grow-1 text-truncate">@direct.OtherUser.DisplayName</span>
                 <partial name="_ChannelBadges" model="direct.Channel" />
+                <partial name="_MentionBadge" model="Model.MentionedChannelIds.Contains(direct.Channel.Id) && !isCurrent" />
                 <partial name="_UnreadBadge" model="Model.UnreadCounts.GetValueOrDefault(direct.Channel.Id)" />
             </a>
         }

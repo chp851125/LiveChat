@@ -8,6 +8,9 @@ namespace LiveChat.Hubs
         /// </summary>
         Task MessageChanged(Guid channelId, Guid messageId);
 
+        /// <summary>自己在某則訊息中被提及。text 是顯示給本人的說明。</summary>
+        Task Mentioned(Guid channelId, Guid messageId, string text);
+
         /// <summary>頻道內有其他人正在輸入。</summary>
         Task UserTyping(Guid channelId, Guid userId, string displayName);
 

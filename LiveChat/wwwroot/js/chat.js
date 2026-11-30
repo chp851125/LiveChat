@@ -28,6 +28,19 @@
     // 需要補抓時的基準時間；undefined 代表目前沒有缺口。斷線當下固定住，之後收到的訊息不會讓基準往後移
     let catchUpSince;
 
+    const loadMentionCandidates = async () => {
+        if (connection.state !== signalR.HubConnectionState.Connected) {
+            return [];
+        }
+
+        try {
+            return await connection.invoke('GetMentionCandidates', channelId);
+        } catch (error) {
+            console.error(error);
+            return [];
+        }
+    };
+
     const field = (element, name) => element.querySelector(`[data-field="${name}"]`);
     const cloneTemplate = (template) => template.content.firstElementChild.cloneNode(true);
     const isNearBottom = () => room.scrollHeight - room.scrollTop - room.clientHeight < 80;
@@ -56,6 +69,8 @@
         const editForm = field(item, 'editForm');
         const textarea = editForm.querySelector('textarea');
         const saveButton = editForm.querySelector('button');
+
+        window.mentionMenu.attach(textarea, loadMentionCandidates);
 
         // 開啟編輯框時帶入目前內容；失敗後保持開啟，保留使用者輸入
         edit.addEventListener('toggle', () => {
@@ -105,6 +120,8 @@
         field(item, 'content').hidden = message.isDeleted;
         field(item, 'deleted').hidden = !message.isDeleted;
         field(item, 'edited').hidden = !message.isEdited || message.isDeleted;
+        field(item, 'mentioned').hidden = !message.mentionsMe;
+        item.classList.toggle('is-mentioned', message.mentionsMe);
         field(item, 'edit').hidden = !message.canEdit;
         field(item, 'delete').hidden = !message.canDelete;
         field(item, 'actions').hidden = !message.canEdit && !message.canDelete;
@@ -363,8 +380,24 @@
         }
     });
 
+    // 從搜尋結果或提及通知進入時，捲到該則訊息；找不到就停在底部
+    function showInitialPosition() {
+        const focusId = room.dataset.focusMessage;
+        const target = focusId ? document.getElementById(`message-${focusId}`) : null;
+        if (!target) {
+            scrollToBottom();
+            return;
+        }
+
+        target.classList.add('is-focused');
+        const offset = target.getBoundingClientRect().top - room.getBoundingClientRect().top;
+        room.scrollTop += offset - Math.max(0, (room.clientHeight - target.offsetHeight) / 2);
+        room.scrollIntoView({ block: 'nearest' });
+    }
+
+    window.mentionMenu.attach(input, loadMentionCandidates);
     JSON.parse(document.getElementById('initialMessages').textContent).forEach(upsert);
-    scrollToBottom();
+    showInitialPosition();
     // 頁面產生後到連線建立前的訊息，也靠第一次連線後的補抓取得
     catchUpSince = lastReceivedAt;
 })();

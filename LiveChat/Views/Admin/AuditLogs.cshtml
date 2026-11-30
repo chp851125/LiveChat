@@ -33,7 +33,11 @@
 
 @if (Model.Entries.Count == 0)
 {
-    <p class="text-muted">沒有符合條件的紀錄。</p>
+    <p class="text-muted">
+        @(Model.ActorUserId is null && string.IsNullOrEmpty(Model.ActionName)
+            ? "目前還沒有稽核紀錄。管理操作完成後會顯示在這裡。"
+            : "沒有符合條件的紀錄。")
+    </p>
 }
 else
 {
