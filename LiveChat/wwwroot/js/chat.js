@@ -9,6 +9,7 @@
     const noMessages = document.getElementById('noMessages');
     const form = document.getElementById('messageForm');
     const input = document.getElementById('messageInput');
+    const restriction = document.getElementById('sendRestriction');
     const sendButton = form.querySelector('[type="submit"]');
     const connectionError = document.getElementById('chatConnectionError');
     const messageTemplate = document.getElementById('messageTemplate');
@@ -253,6 +254,39 @@
         connection.send('Typing', channelId).catch((error) => console.error(error));
     });
 
+    function applyRestriction(reason) {
+        const restricted = Boolean(reason);
+        restriction.textContent = reason ?? '';
+        restriction.hidden = !restricted;
+        input.disabled = restricted;
+        input.placeholder = restricted ? input.dataset.disabledPlaceholder : input.dataset.enabledPlaceholder;
+        sendButton.dataset.restricted = String(restricted);
+        sendButton.disabled = restricted || connection.state !== signalR.HubConnectionState.Connected;
+    }
+
+    // 禁言或封存改變後，向伺服器取得能否發送，以及畫面上訊息可否編輯、刪除
+    async function refreshState() {
+        const shownIds = Array.from(list.children, (x) => x.id.replace('message-', ''));
+        const result = await invoke('GetChannelState', channelId, shownIds);
+        if (!result.succeeded) {
+            return;
+        }
+
+        const stickToBottom = isNearBottom();
+        applyRestriction(result.sendRestriction);
+        result.messages.forEach(upsert);
+        if (stickToBottom) {
+            scrollToBottom();
+        }
+    }
+
+    connection.on('MuteChanged', () => refreshState());
+    connection.on('ChannelArchiveChanged', (changedChannelId) => {
+        if (changedChannelId === channelId) {
+            refreshState();
+        }
+    });
+
     window.liveChat.onDisconnected(() => {
         if (catchUpSince === undefined) {
             catchUpSince = lastReceivedAt;
@@ -265,6 +299,8 @@
     window.liveChat.onConnected(() => {
         showConnectionError(null);
         sendButton.disabled = sendButton.dataset.restricted === 'true';
+        // 斷線期間可能錯過禁言或封存通知
+        refreshState();
         catchUp();
     });
 
