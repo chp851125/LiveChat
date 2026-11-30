@@ -13,7 +13,7 @@
         <h2 class="h5" id="joinedHeading">我加入的頻道</h2>
         @if (Model.Joined.Count == 0)
         {
-            <p class="text-muted">尚未加入任何頻道。</p>
+            <p class="text-muted">尚未加入任何頻道。可以加入公開頻道，或建立新頻道。</p>
         }
         <div class="list-group">
             @foreach (var channel in Model.Joined)
@@ -61,7 +61,7 @@
         </form>
         @if (Model.Directs.Count == 0)
         {
-            <p class="text-muted">尚無私訊。</p>
+            <p class="text-muted">尚無私訊。從上方選擇對象即可開始。</p>
         }
         <div class="list-group">
             @foreach (var direct in Model.Directs)

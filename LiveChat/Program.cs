@@ -100,6 +100,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// 沒有內容的錯誤狀態（例如 404）顯示中文錯誤頁；403 已自行寫入內容，不受影響
+app.UseStatusCodePagesWithReExecute("/Home/Error", "?statusCode={0}");
+
 app.UseHttpsRedirection();
 app.UseRouting();
 
