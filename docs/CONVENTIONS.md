@@ -69,6 +69,23 @@
 - Claims：`NameIdentifier` = 使用者 Id、`Name` = DisplayName、`Role` = `Admin` / `Member`。
 - 建立 `ClaimsPrincipal` 一律用 `IAuthService.CreatePrincipal`。
 - 全域啟用 `AutoValidateAntiforgeryTokenAttribute`；POST 表單用 form tag helper 產生權杖。
+- 權限不足（已登入）一律回 403 純文字，不導向其他頁面（`Program.cs` 的 `OnRedirectToAccessDenied`）；未登入仍導向登入頁。
+
+## 管理功能（`AdminController`）
+
+- 管理頁路徑 `/Admin/...`，整個 Controller 標 `[Authorize(Roles = nameof(UserRole.Admin))]`；管理用的 Service 方法另以 `RequireAdmin(actorId)`（`AdminGuard`）再檢查一次。
+- 需求未明訂、已確認的規則：
+  - 只能禁言 Member；解除禁言不限對象（含測試資料中被禁言的 Admin）。
+  - 禁言中再次禁言：以新的期限取代進行中的紀錄，已到期的紀錄保留。
+  - 管理頻道範圍是全部公開與私人頻道（不論是否加入，只顯示成員數與訊息數），不含私訊。
+  - 空頻道＝沒有任何訊息（含軟刪除）且成員最多只有建立者；封存與否都可刪。刪除時一併移除成員與已讀標記。
+  - 刪除空頻道也寫稽核紀錄。
+- 禁言規則集中在 `IMuteService`；判斷是否禁言中一律用 `MuteService.ActiveUntil`。時長為列舉 `MuteDuration`。
+- 封存、解除封存、刪除頻道在 `ChannelService`，同時持有 `MessageService.WriteLock`（順序固定：訊息鎖 → 頻道鎖）。
+- 稽核紀錄只經 `IAuditLogService.Record` 寫入，由 Service 在動作成功後呼叫；`Action` 用 `AuditActions` 的常數，新增動作要同時補顯示名稱。
+- `TargetDescription` 不寫訊息內容（讀者不一定是頻道成員），也不寫時間。
+- 管理動作的即時通知介面 `IModerationNotifier`，由 `Hubs/ModerationBroadcaster`（Singleton）實作。
+- 使用者寫法「顯示名稱（帳號）」用 `UserLabel.Of`。
 
 ## 頻道規則（`ChannelService`）
 
@@ -102,7 +119,7 @@
 ## 即時通訊（`Hubs/`）
 
 - `ChatHub`（路徑 `/hubs/chat`，需登入，沿用 Cookie）是全站唯一的 Hub，也是訊息發送、編輯、刪除的唯一入口，沒有對應的 POST 端點。
-- Hub 方法：`SendMessage`、`EditMessage`、`DeleteMessage`、`GetMessage`、`GetMessagesSince`、`MarkAsRead`、`GetUnreadCounts`、`GetOnlineUsers`、`Typing`。回傳訊息結果的方法回 `ChatResultViewModel`（`Succeeded`、`Error`、`Message`），補抓回 `ChatCatchUpViewModel`（`Succeeded`、`Error`、`Messages`）；接住 `BusinessRuleException` 回給呼叫者，不丟 `HubException`。
+- Hub 方法：`SendMessage`、`EditMessage`、`DeleteMessage`、`GetMessage`、`GetMessagesSince`、`MarkAsRead`、`GetUnreadCounts`、`GetOnlineUsers`、`Typing`、`GetChannelState`（回 `ChatRoomStateViewModel`：`SendRestriction` 與畫面上訊息的最新權限）。回傳訊息結果的方法回 `ChatResultViewModel`（`Succeeded`、`Error`、`Message`），補抓回 `ChatCatchUpViewModel`（`Succeeded`、`Error`、`Messages`）；接住 `BusinessRuleException` 回給呼叫者，不丟 `HubException`。
 - 伺服器事件定義在 `IChatClient`。`MessageChanged(channelId, messageId)` 只帶 Id（新增、編輯、刪除共用），收到的人呼叫 `GetMessage` 取得自己眼中的內容與權限；不把訊息內容或權限廣播給整個 Group。
 - 廣播對象是頻道 Group 扣掉發送者連線；發送者由方法回傳值更新畫面。
 - Group 名稱用 `ChatGroupSynchronizer.GroupName`（`channel-{id}`）；加入與移除只由 `ChatGroupSynchronizer`（Singleton）處理。
@@ -110,6 +127,7 @@
 - 連線清單存在記憶體，僅支援單一程序。直接改資料檔（含重置測試資料）不會同步已開啟連線的 Group，重新整理頁面即可。
 - 單則傳入上限 128KB（`Program.cs`）；超過會斷線。
 - 其他事件：`UserTyping`（排除輸入者的所有連線）、`PresenceChanged`（全部連線）、`ReadStateChanged`（自己的其他連線）。
+- 管理事件：`MuteChanged(notice)`（當事人的所有連線）、`ChannelArchiveChanged(channelId, isArchived, notice)`（頻道 Group）。通知文字由 Service 產生，`realtime.js` 顯示在 `#liveNotice`；`chat.js` 收到後與每次連線成功時呼叫 `GetChannelState` 更新輸入框與按鈕。禁言到期沒有事件，需重新整理或重連才恢復。
 - 線上狀態唯一來源：`IConnectionTracker`（Singleton，記憶體，不寫 JSON）；同一人所有連線中斷才算離線，沒有緩衝時間（換頁時可能短暫閃一下離線）。連線的加入與移除只由 `ChatGroupSynchronizer` 呼叫；狀態改變時由 `PresenceBroadcaster` 廣播。
 - 正在輸入：`ITypingThrottle`（Singleton）限制同一人 2 秒一次（跨分頁、頻道合併計算）；非成員或不能發送的人不廣播。用戶端送出間隔 2.2 秒，收到後 3 秒沒有新事件或收到該人的新訊息即消失。
 - 補抓：`IMessageService.GetMessagesSince` 回傳基準時間（往前重疊 5 秒）之後的訊息，用戶端依 Id 去重。只補新訊息；斷線期間舊訊息的編輯、刪除要重新整理才會更新。
@@ -138,6 +156,10 @@
 - View Component：類別 `XxxViewComponent`，畫面 `Views/Shared/Components/Xxx/Default.cshtml`。
 - 畫面用模型命名 `XxxViewModel`。
 - 欄位值改變即送出表單：加 `data-auto-submit`（處理在 `wwwroot/js/site.js`）。
+- 送出前要確認的表單：加 `data-confirm="詢問文字"`（同上）。
+- 管理頁畫面放 `Views/Admin/`，標題下方放 `_AdminNav`（分頁切換；Development 時含「重置測試資料」，呼叫與工具列相同的 `Dev/Reset`）。RWD 以可閱讀為準：清單用 `list-group` 換行，表格包 `table-responsive`。
+- `_ChannelBadges` 的「已封存」一律輸出（`data-archived-channel`），以 `hidden` 控制。
+- `#sendRestriction` 一律輸出，以 `hidden` 控制。
 
 ## Development 工具
 
