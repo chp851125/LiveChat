@@ -13,7 +13,8 @@ namespace LiveChat.Services
         private static readonly TimeSpan CatchUpOverlap = TimeSpan.FromSeconds(5);
 
         // 編輯與刪除是「先查再寫」，避免互相覆蓋（例如編輯蓋掉剛完成的刪除）
-        private static readonly Lock WriteLock = new();
+        // ChannelService 封存、刪除頻道時也取這把鎖（順序固定：本鎖 → ChannelService 的鎖）
+        internal static readonly Lock WriteLock = new();
 
         private readonly IRepository<Message> _messages;
         private readonly IRepository<ChannelMember> _members;
@@ -21,6 +22,7 @@ namespace LiveChat.Services
         private readonly IRepository<Mute> _mutes;
         private readonly IChannelService _channelService;
         private readonly IMessageRateLimiter _rateLimiter;
+        private readonly IAuditLogService _auditLog;
 
         public MessageService(
             IRepository<Message> messages,
@@ -28,8 +30,10 @@ namespace LiveChat.Services
             IRepository<User> users,
             IRepository<Mute> mutes,
             IChannelService channelService,
-            IMessageRateLimiter rateLimiter)
+            IMessageRateLimiter rateLimiter,
+            IAuditLogService auditLog)
         {
+            _auditLog = auditLog;
             _messages = messages;
             _members = members;
             _users = users;
@@ -78,10 +82,20 @@ namespace LiveChat.Services
             return ToEntries(new[] { message }, channel, userId)[0];
         }
 
+        public IReadOnlyList<MessageEntry> GetMessagesByIds(
+            Guid channelId, Guid userId, IReadOnlyCollection<Guid> messageIds)
+        {
+            var channel = RequireMemberChannel(channelId, userId);
+            var wanted = messageIds.ToHashSet();
+            var found = _messages.Find(x => x.ChannelId == channelId && wanted.Contains(x.Id));
+
+            return ToEntries(found, channel, userId);
+        }
+
         public string? GetSendRestriction(Guid channelId, Guid userId)
         {
             var channel = RequireMemberChannel(channelId, userId);
-            return FindSendBlock(channel, ActiveMuteUntil(userId));
+            return FindSendBlock(channel, MuteService.ActiveUntil(_mutes, userId));
         }
 
         public Message Send(Guid channelId, Guid userId, string content)
@@ -89,7 +103,7 @@ namespace LiveChat.Services
             lock (WriteLock)
             {
                 var channel = RequireMemberChannel(channelId, userId);
-                Require(FindSendBlock(channel, ActiveMuteUntil(userId)));
+                Require(FindSendBlock(channel, MuteService.ActiveUntil(_mutes, userId)));
                 var normalized = NormalizeContent(content);
 
                 // 限流放最後，被其他規則拒絕的嘗試不佔額度
@@ -119,7 +133,7 @@ namespace LiveChat.Services
                 var message = RequireMessage(messageId);
                 var channel = RequireMemberChannel(message.ChannelId, userId);
                 var utcNow = DateTime.UtcNow;
-                Require(FindEditBlock(message, channel, userId, ActiveMuteUntil(userId), utcNow));
+                Require(FindEditBlock(message, channel, userId, MuteService.ActiveUntil(_mutes, userId), utcNow));
 
                 message.Content = NormalizeContent(content);
                 message.EditedAt = utcNow;
@@ -139,15 +153,31 @@ namespace LiveChat.Services
 
                 message.IsDeleted = true;
                 Save(message);
+
+                if (message.SenderId != userId)
+                {
+                    RecordDeletion(message, channel, userId);
+                }
+
                 return message;
             }
+        }
+
+        // 不寫入訊息內容：稽核頁的讀者不一定是該頻道成員
+        private void RecordDeletion(Message message, Channel channel, Guid actorId)
+        {
+            var sender = _users.GetById(message.SenderId);
+            var senderName = sender is null ? "未知使用者" : UserLabel.Of(sender);
+            var place = channel.Type == ChannelType.Direct ? $"私訊（{channel.Name}）" : $"頻道「{channel.Name}」";
+            _auditLog.Record(actorId, AuditActions.DeleteOthersMessage,
+                $"{place}中 {senderName} 的訊息（Id {message.Id}）");
         }
 
         private List<MessageEntry> ToEntries(IEnumerable<Message> messages, Channel channel, Guid userId)
         {
             var users = _users.GetAll().ToDictionary(x => x.Id);
             var isAdmin = users.TryGetValue(userId, out var viewer) && viewer.Role == UserRole.Admin;
-            var muteUntil = ActiveMuteUntil(userId);
+            var muteUntil = MuteService.ActiveUntil(_mutes, userId);
             var utcNow = DateTime.UtcNow;
 
             return messages
@@ -247,15 +277,6 @@ namespace LiveChat.Services
             {
                 throw new BusinessRuleException(block);
             }
-        }
-
-        /// <summary>R7：Until 大於現在才算禁言中；有多筆時取最晚的。</summary>
-        private DateTime? ActiveMuteUntil(Guid userId)
-        {
-            var utcNow = DateTime.UtcNow;
-            return _mutes
-                .Find(x => x.UserId == userId && x.Until > utcNow)
-                .Max(x => (DateTime?)x.Until);
         }
 
         /// <summary>讀寫訊息都必須是頻道成員（公開頻道也一樣，R1）。</summary>

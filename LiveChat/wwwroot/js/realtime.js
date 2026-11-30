@@ -138,6 +138,22 @@ window.liveChat = (() => {
     connection.on('ReadStateChanged', () => refreshUnread());
     document.addEventListener('visibilitychange', renderUnread);
 
+    // ---- 管理動作通知（聊天室的停用狀態由 chat.js 處理） ----
+    const notice = document.getElementById('liveNotice');
+
+    function showNotice(message) {
+        document.getElementById('liveNoticeText').textContent = message;
+        notice.hidden = false;
+    }
+
+    document.getElementById('liveNoticeClose').addEventListener('click', () => { notice.hidden = true; });
+    connection.on('MuteChanged', showNotice);
+    connection.on('ChannelArchiveChanged', (channelId, isArchived, message) => {
+        document.querySelectorAll(`[data-archived-channel="${channelId}"]`)
+            .forEach((badge) => { badge.hidden = !isArchived; });
+        showNotice(message);
+    });
+
     // ---- 連線生命週期 ----
     function handleConnected() {
         syncPresence();

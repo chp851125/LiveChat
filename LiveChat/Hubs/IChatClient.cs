@@ -16,5 +16,11 @@ namespace LiveChat.Hubs
 
         /// <summary>自己在另一條連線讀了某頻道，需重新取得未讀數。</summary>
         Task ReadStateChanged(Guid channelId);
+
+        /// <summary>自己被禁言或解除禁言。notice 是顯示給本人的說明。</summary>
+        Task MuteChanged(string notice);
+
+        /// <summary>所屬頻道被封存或解除封存。</summary>
+        Task ChannelArchiveChanged(Guid channelId, bool isArchived, string notice);
     }
 }

@@ -1,0 +1,48 @@
+@model IReadOnlyList<LiveChat.Services.UserMuteStatus>
+@{
+    ViewData["Title"] = "使用者管理";
+    var durations = new[]
+    {
+        (MuteDuration.TenMinutes, "10 分鐘"),
+        (MuteDuration.OneHour, "1 小時"),
+        (MuteDuration.OneDay, "1 天")
+    };
+}
+
+<h1 class="h3">使用者管理</h1>
+<partial name="_AdminNav" />
+<p class="small text-muted">只能禁言一般成員；對禁言中的成員再次禁言，會以新的期限取代。</p>
+
+<ul class="list-group">
+    @foreach (var item in Model)
+    {
+        <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+            <div class="me-auto">
+                <span class="text-break">@LiveChat.Services.UserLabel.Of(item.User)</span>
+                <span class="badge @(item.User.Role == UserRole.Admin ? "text-bg-primary" : "text-bg-secondary")">@item.User.Role</span>
+                @if (item.MutedUntil is DateTime until)
+                {
+                    <div class="small text-danger">禁言至 @until.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
+                }
+            </div>
+            @if (item.CanMute)
+            {
+                <form asp-action="Mute" method="post" class="d-flex flex-wrap align-items-center gap-1">
+                    <input type="hidden" name="userId" value="@item.User.Id" />
+                    <span class="small text-muted">禁言</span>
+                    @foreach (var (duration, label) in durations)
+                    {
+                        <button type="submit" class="btn btn-sm btn-outline-danger" name="duration" value="@duration">@label</button>
+                    }
+                </form>
+            }
+            @if (item.MutedUntil is not null)
+            {
+                <form asp-action="Unmute" method="post">
+                    <input type="hidden" name="userId" value="@item.User.Id" />
+                    <button type="submit" class="btn btn-sm btn-outline-secondary">解除禁言</button>
+                </form>
+            }
+        </li>
+    }
+</ul>

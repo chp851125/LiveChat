@@ -26,8 +26,14 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddCookie(options =>
     {
         options.LoginPath = "/Account/Login";
-        options.AccessDeniedPath = "/Account/Login";
         options.Cookie.Name = "LiveChat.Auth";
+        // 已登入但權限不足時回 403，不導向其他頁面
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "text/plain; charset=utf-8";
+            return context.Response.WriteAsync("403：你沒有權限瀏覽這個頁面。");
+        };
     });
 
 // 未標記 [AllowAnonymous] 的端點一律需要登入
@@ -43,11 +49,16 @@ builder.Services.AddScoped<IChannelService, ChannelService>();
 builder.Services.AddScoped<IMessageService, MessageService>();
 builder.Services.AddScoped<IReadMarkerService, ReadMarkerService>();
 builder.Services.AddSingleton<IMessageRateLimiter, MessageRateLimiter>();
+builder.Services.AddScoped<IMuteService, MuteService>();
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 
 // 線上狀態與「正在輸入」（記憶體內）
 builder.Services.AddSingleton<IConnectionTracker, ConnectionTracker>();
 builder.Services.AddSingleton<ITypingThrottle, TypingThrottle>();
 builder.Services.AddSingleton<PresenceBroadcaster>();
+
+// 管理動作的即時通知
+builder.Services.AddSingleton<IModerationNotifier, ModerationBroadcaster>();
 
 // SignalR Group 同步
 builder.Services.AddSingleton<ChatGroupSynchronizer>();

@@ -14,13 +14,25 @@ namespace LiveChat.Services
         private readonly IRepository<ChannelMember> _members;
         private readonly IRepository<User> _users;
         private readonly IChannelMembershipNotifier _notifier;
+        private readonly IRepository<Message> _messages;
+        private readonly IReadMarkerService _readMarkerService;
+        private readonly IAuditLogService _auditLog;
+        private readonly IModerationNotifier _moderationNotifier;
 
         public ChannelService(
             IRepository<Channel> channels,
             IRepository<ChannelMember> members,
             IRepository<User> users,
-            IChannelMembershipNotifier notifier)
+            IChannelMembershipNotifier notifier,
+            IRepository<Message> messages,
+            IReadMarkerService readMarkerService,
+            IAuditLogService auditLog,
+            IModerationNotifier moderationNotifier)
         {
+            _messages = messages;
+            _readMarkerService = readMarkerService;
+            _auditLog = auditLog;
+            _moderationNotifier = moderationNotifier;
             _channels = channels;
             _members = members;
             _users = users;
@@ -228,6 +240,105 @@ namespace LiveChat.Services
                 AddMember(channel.Id, otherUserId);
                 return channel;
             }
+        }
+
+        public IReadOnlyList<ChannelModerationStatus> GetModerationList(Guid actorId)
+        {
+            _users.RequireAdmin(actorId);
+            var members = _members.GetAll().ToLookup(x => x.ChannelId, x => x.UserId);
+            var messageCounts = _messages.GetAll()
+                .GroupBy(x => x.ChannelId)
+                .ToDictionary(x => x.Key, x => x.Count());
+
+            return _channels
+                .Find(x => x.Type != ChannelType.Direct)
+                .OrderBy(x => x.IsArchived)
+                .ThenBy(x => x.Name)
+                .Select(x =>
+                {
+                    var messageCount = messageCounts.GetValueOrDefault(x.Id);
+                    return new ChannelModerationStatus(
+                        x, members[x.Id].Count(), messageCount, IsEmpty(x, members[x.Id], messageCount));
+                })
+                .ToList();
+        }
+
+        public async Task SetArchivedAsync(Guid channelId, Guid actorId, bool isArchived)
+        {
+            Channel channel;
+            // 與訊息寫入互斥：封存完成後不會再有進行中的發送寫進來
+            lock (MessageService.WriteLock)
+            {
+                lock (WriteLock)
+                {
+                    _users.RequireAdmin(actorId);
+                    channel = RequireModeratable(channelId);
+                    if (channel.IsArchived == isArchived)
+                    {
+                        throw new BusinessRuleException(isArchived ? "頻道已經封存。" : "頻道目前沒有封存。");
+                    }
+
+                    channel.IsArchived = isArchived;
+                    if (!_channels.Update(channel))
+                    {
+                        throw new BusinessRuleException("找不到頻道。");
+                    }
+
+                    _auditLog.Record(
+                        actorId,
+                        isArchived ? AuditActions.ArchiveChannel : AuditActions.UnarchiveChannel,
+                        Describe(channel));
+                }
+            }
+
+            await _moderationNotifier.ChannelArchiveChangedAsync(
+                channelId,
+                isArchived,
+                isArchived
+                    ? $"頻道「{channel.Name}」已被管理員封存，目前唯讀。"
+                    : $"管理員已解除頻道「{channel.Name}」的封存。");
+        }
+
+        public void DeleteEmpty(Guid channelId, Guid actorId)
+        {
+            // 與訊息寫入互斥：確認沒有訊息到刪除完成之間，不能有人發送
+            lock (MessageService.WriteLock)
+            {
+                lock (WriteLock)
+                {
+                    _users.RequireAdmin(actorId);
+                    var channel = RequireModeratable(channelId);
+                    var memberIds = MemberIds(channelId);
+                    var messageCount = _messages.Find(x => x.ChannelId == channelId).Count;
+                    if (!IsEmpty(channel, memberIds, messageCount))
+                    {
+                        throw new BusinessRuleException("只能刪除沒有任何訊息、且成員只剩建立者的頻道。");
+                    }
+
+                    foreach (var memberId in memberIds)
+                    {
+                        RemoveMember(channelId, memberId);
+                    }
+
+                    _readMarkerService.RemoveChannel(channelId);
+                    _channels.Delete(channelId);
+                    _auditLog.Record(actorId, AuditActions.DeleteChannel, Describe(channel));
+                }
+            }
+        }
+
+        private static bool IsEmpty(Channel channel, IEnumerable<Guid> memberIds, int messageCount) =>
+            messageCount == 0 && memberIds.All(x => x == channel.CreatedByUserId);
+
+        private static string Describe(Channel channel) =>
+            $"{(channel.Type == ChannelType.Private ? "私人" : "公開")}頻道「{channel.Name}」";
+
+        private Channel RequireModeratable(Guid channelId)
+        {
+            var channel = _channels.GetById(channelId) ?? throw new BusinessRuleException("找不到頻道。");
+            return channel.Type != ChannelType.Direct
+                ? channel
+                : throw new BusinessRuleException("私訊不能封存或刪除。");
         }
 
         /// <summary>R2：只有私人頻道的建立者能邀請或移除成員。</summary>

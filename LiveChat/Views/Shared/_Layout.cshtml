@@ -24,6 +24,12 @@
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-controller="Channels" asp-action="Index">頻道</a>
                         </li>
+                        @if (User.IsInRole("Admin"))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="Admin" asp-action="Index">管理</a>
+                            </li>
+                        }
                         <li class="nav-item">
                             <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
                         </li>
@@ -46,6 +52,13 @@
             @await Component.InvokeAsync("DevToolbar")
         }
     </header>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <div class="alert alert-warning alert-dismissible shadow live-notice" id="liveNotice" role="alert" hidden>
+            <span id="liveNoticeText"></span>
+            <button type="button" class="btn-close" id="liveNoticeClose" aria-label="關閉"></button>
+        </div>
+    }
     <div class="container">
         <main role="main" class="pb-3">
             <partial name="_StatusMessages" />

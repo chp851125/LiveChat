@@ -9,3 +9,11 @@ document.addEventListener('change', (event) => {
         event.target.form.requestSubmit();
     }
 });
+
+// 標記 data-confirm 的表單，送出前先詢問
+document.addEventListener('submit', (event) => {
+    const message = event.target.dataset.confirm;
+    if (message && !window.confirm(message)) {
+        event.preventDefault();
+    }
+});

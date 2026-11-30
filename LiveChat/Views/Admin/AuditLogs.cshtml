@@ -1,0 +1,63 @@
+@using LiveChat.ViewModels
+@model AuditLogsViewModel
+@{
+    ViewData["Title"] = "稽核紀錄";
+}
+
+<h1 class="h3">稽核紀錄</h1>
+<partial name="_AdminNav" />
+
+<form asp-action="AuditLogs" method="get" class="row g-2 mb-3">
+    <div class="col-12 col-sm-4">
+        <select name="actorUserId" class="form-select" aria-label="操作者">
+            <option value="">全部操作者</option>
+            @foreach (var actor in Model.Actors)
+            {
+                <option value="@actor.Id" selected="@(actor.Id == Model.ActorUserId)">@LiveChat.Services.UserLabel.Of(actor)</option>
+            }
+        </select>
+    </div>
+    <div class="col-12 col-sm-4">
+        <select name="actionName" class="form-select" aria-label="動作">
+            <option value="">全部動作</option>
+            @foreach (var (value, title) in AuditActions.DisplayNames)
+            {
+                <option value="@value" selected="@(value == Model.ActionName)">@title</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">篩選</button>
+    </div>
+</form>
+
+@if (Model.Entries.Count == 0)
+{
+    <p class="text-muted">沒有符合條件的紀錄。</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm audit-table">
+            <thead>
+                <tr>
+                    <th scope="col">時間</th>
+                    <th scope="col">操作者</th>
+                    <th scope="col">動作</th>
+                    <th scope="col">對象</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in Model.Entries)
+                {
+                    <tr>
+                        <td>@entry.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")</td>
+                        <td>@entry.ActorName</td>
+                        <td>@AuditActions.DisplayName(entry.Action)</td>
+                        <td>@entry.TargetDescription</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

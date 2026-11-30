@@ -37,5 +37,16 @@ namespace LiveChat.Services
 
         /// <summary>兩人之間已有私訊就回傳既有的，否則建立。</summary>
         Channel GetOrCreateDirect(Guid userId, Guid otherUserId);
+
+        // 以下為管理操作，僅限 Admin；私訊不在管理範圍
+
+        /// <summary>全部公開與私人頻道（不論是否加入），含成員數與訊息數。</summary>
+        IReadOnlyList<ChannelModerationStatus> GetModerationList(Guid actorId);
+
+        /// <summary>封存或解除封存（R8），並即時通知頻道成員。</summary>
+        Task SetArchivedAsync(Guid channelId, Guid actorId, bool isArchived);
+
+        /// <summary>刪除空頻道：沒有任何訊息（含已刪除），且成員最多只有建立者。</summary>
+        void DeleteEmpty(Guid channelId, Guid actorId);
     }
 }

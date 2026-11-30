@@ -48,6 +48,17 @@ namespace LiveChat.Services
                 });
         }
 
+        public void RemoveChannel(Guid channelId)
+        {
+            lock (WriteLock)
+            {
+                foreach (var marker in _readMarkers.Find(x => x.ChannelId == channelId))
+                {
+                    _readMarkers.Delete(marker.Id);
+                }
+            }
+        }
+
         public void MarkAsRead(Guid channelId, Guid userId)
         {
             lock (WriteLock)

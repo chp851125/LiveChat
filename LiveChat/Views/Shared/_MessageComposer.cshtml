@@ -1,21 +1,18 @@
 @model LiveChat.ViewModels.ChannelViewModel
 @{
     var disabled = Model.SendRestriction is not null;
-    var placeholder = disabled
-        ? "目前無法發送訊息"
-        : $"輸入訊息（最多 {LiveChat.Services.MessageService.MaxContentLength} 字）";
+    var enabledPlaceholder = $"輸入訊息（最多 {LiveChat.Services.MessageService.MaxContentLength} 字）";
+    const string disabledPlaceholder = "目前無法發送訊息";
 }
 
-@* 由 chat.js 透過 SignalR 送出；連線成功前送出鈕保持停用 *@
+@* 由 chat.js 透過 SignalR 送出；連線成功前送出鈕保持停用。停用狀態會隨禁言、封存即時更新 *@
 <form id="messageForm" method="post">
-    @if (disabled)
-    {
-        <p class="alert alert-warning py-2 mb-2" id="sendRestriction">@Model.SendRestriction</p>
-    }
+    <p class="alert alert-warning py-2 mb-2" id="sendRestriction" hidden="@(!disabled)">@Model.SendRestriction</p>
     <div class="d-flex align-items-end gap-2">
         <textarea id="messageInput" class="form-control" rows="2" required disabled="@disabled"
-                  aria-label="訊息內容" aria-describedby="@(disabled ? "sendRestriction" : null)"
-                  placeholder="@placeholder"></textarea>
+                  aria-label="訊息內容" aria-describedby="sendRestriction"
+                  data-enabled-placeholder="@enabledPlaceholder" data-disabled-placeholder="@disabledPlaceholder"
+                  placeholder="@(disabled ? disabledPlaceholder : enabledPlaceholder)"></textarea>
         <button type="submit" class="btn btn-primary text-nowrap" disabled
                 data-restricted="@(disabled ? "true" : "false")">送出</button>
     </div>

@@ -1,0 +1,26 @@
+@inject IWebHostEnvironment HostEnvironment
+@{
+    var current = ViewContext.RouteData.Values["action"] as string;
+    var pages = new[] { ("Users", "使用者"), ("Channels", "頻道"), ("AuditLogs", "稽核紀錄") };
+}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <ul class="nav nav-pills">
+        @foreach (var (action, title) in pages)
+        {
+            var isCurrent = action == current;
+            <li class="nav-item">
+                <a class="nav-link @(isCurrent ? "active" : "")" aria-current="@(isCurrent ? "page" : null)"
+                   asp-controller="Admin" asp-action="@action">@title</a>
+            </li>
+        }
+    </ul>
+    @* 與 Development 工具列同一個端點，結果顯示在工具列 *@
+    @if (HostEnvironment.IsDevelopment())
+    {
+        <form asp-controller="Dev" asp-action="Reset" method="post" class="ms-auto">
+            <input type="hidden" name="returnUrl" value="@($"{Context.Request.PathBase}{Context.Request.Path}")" />
+            <button type="submit" class="btn btn-sm btn-outline-danger">重置測試資料</button>
+        </form>
+    }
+</div>
