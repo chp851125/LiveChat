@@ -51,6 +51,7 @@ builder.Services.AddScoped<IReadMarkerService, ReadMarkerService>();
 builder.Services.AddSingleton<IMessageRateLimiter, MessageRateLimiter>();
 builder.Services.AddScoped<IMuteService, MuteService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddScoped<IMessageSearchService, MessageSearchService>();
 
 // 線上狀態與「正在輸入」（記憶體內）
 builder.Services.AddSingleton<IConnectionTracker, ConnectionTracker>();

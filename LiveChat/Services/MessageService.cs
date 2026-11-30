@@ -92,6 +92,22 @@ namespace LiveChat.Services
             return ToEntries(found, channel, userId);
         }
 
+        public Guid? GetPageCursor(Guid channelId, Guid userId, Guid messageId)
+        {
+            RequireMemberChannel(channelId, userId);
+            var ids = _messages
+                .Find(x => x.ChannelId == channelId)
+                .OrderBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .Select(x => x.Id)
+                .ToList();
+
+            // 讓指定訊息落在該頁中間
+            var index = ids.IndexOf(messageId);
+            var end = index + PageSize / 2;
+            return index < 0 || end >= ids.Count ? null : ids[end];
+        }
+
         public string? GetSendRestriction(Guid channelId, Guid userId)
         {
             var channel = RequireMemberChannel(channelId, userId);

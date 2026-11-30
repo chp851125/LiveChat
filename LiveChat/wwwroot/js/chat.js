@@ -363,8 +363,23 @@
         }
     });
 
+    // 從搜尋結果或提及通知進入時，捲到該則訊息；找不到就停在底部
+    function showInitialPosition() {
+        const focusId = room.dataset.focusMessage;
+        const target = focusId ? document.getElementById(`message-${focusId}`) : null;
+        if (!target) {
+            scrollToBottom();
+            return;
+        }
+
+        target.classList.add('is-focused');
+        const offset = target.getBoundingClientRect().top - room.getBoundingClientRect().top;
+        room.scrollTop += offset - Math.max(0, (room.clientHeight - target.offsetHeight) / 2);
+        room.scrollIntoView({ block: 'nearest' });
+    }
+
     JSON.parse(document.getElementById('initialMessages').textContent).forEach(upsert);
-    scrollToBottom();
+    showInitialPosition();
     // 頁面產生後到連線建立前的訊息，也靠第一次連線後的補抓取得
     catchUpSince = lastReceivedAt;
 })();

@@ -11,6 +11,7 @@
 <div class="chat-messages border rounded p-2 mb-1" id="chatRoom" data-channel-id="@channelId"
      data-user-id="@User.GetUserId()"
      data-latest="@(Model.Before is null ? "true" : "false")"
+     data-focus-message="@Model.FocusMessageId"
      data-latest-url="@Url.Action("Details", "Channels", new { id = channelId })">
     @if (messagePage.HasOlder)
     {

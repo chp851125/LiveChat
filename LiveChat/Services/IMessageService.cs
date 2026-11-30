@@ -25,6 +25,9 @@ namespace LiveChat.Services
         /// <summary>取得某人眼中的指定訊息（不屬於該頻道的 Id 忽略）。僅限成員。</summary>
         IReadOnlyList<MessageEntry> GetMessagesByIds(Guid channelId, Guid userId, IReadOnlyCollection<Guid> messageIds);
 
+        /// <summary>讓指定訊息出現在畫面上的分頁游標（給 GetMessages）；最新一頁或找不到回傳 null。僅限成員。</summary>
+        Guid? GetPageCursor(Guid channelId, Guid userId, Guid messageId);
+
         /// <summary>目前不能在此頻道發送的原因（封存、禁言）；可以發送回傳 null。不含限流與內容檢查。</summary>
         string? GetSendRestriction(Guid channelId, Guid userId);
 

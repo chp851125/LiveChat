@@ -29,5 +29,8 @@ namespace LiveChat.ViewModels
 
         /// <summary>目前這頁是「載入更早訊息」的分頁時，其游標訊息 Id。</summary>
         public Guid? Before { get; init; }
+
+        /// <summary>要捲到並標示的訊息（來自搜尋結果或提及通知）。</summary>
+        public Guid? FocusMessageId { get; init; }
     }
 }

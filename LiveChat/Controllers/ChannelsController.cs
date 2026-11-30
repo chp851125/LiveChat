@@ -60,7 +60,7 @@ namespace LiveChat.Controllers
         }
 
         [HttpGet]
-        public IActionResult Details(Guid id, Guid? before) => ShowChatRoom(id, before);
+        public IActionResult Details(Guid id, Guid? before, Guid? message) => ShowChatRoom(id, before, message);
 
         [HttpGet]
         public IActionResult Members(Guid id) => ShowChannel(id);
@@ -100,7 +100,7 @@ namespace LiveChat.Controllers
         }
 
         // 進入聊天室即更新已讀（R10）
-        private IActionResult ShowChatRoom(Guid id, Guid? before)
+        private IActionResult ShowChatRoom(Guid id, Guid? before, Guid? focus)
         {
             var userId = User.GetUserId();
             try
@@ -114,11 +114,18 @@ namespace LiveChat.Controllers
                 // 先標記再讀取：期間新進的訊息仍算未讀，不會漏掉
                 _readMarkerService.MarkAsRead(id, userId);
 
+                // 指定訊息時，改顯示包含它的分頁
+                if (focus is Guid messageId)
+                {
+                    before = _messageService.GetPageCursor(id, userId, messageId);
+                }
+
                 return View(model with
                 {
                     Messages = _messageService.GetMessages(id, userId, before),
                     SendRestriction = _messageService.GetSendRestriction(id, userId),
-                    Before = before
+                    Before = before,
+                    FocusMessageId = focus
                 });
             }
             catch (ChannelAccessDeniedException ex)

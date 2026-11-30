@@ -87,6 +87,12 @@ body {
   z-index: 1080;
 }
 
+/* 從搜尋結果跳到的訊息 */
+.chat-message.is-focused {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+}
+
 /* 稽核紀錄的時間、操作者、動作不換行，窄畫面改用橫向捲動 */
 .audit-table td:not(:last-child),
 .audit-table th {
