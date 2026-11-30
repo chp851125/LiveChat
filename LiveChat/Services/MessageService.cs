@@ -9,6 +9,9 @@ namespace LiveChat.Services
         public const int PageSize = 50;
         public static readonly TimeSpan EditWindow = TimeSpan.FromMinutes(5);
 
+        // 補抓時往前多取一點：同時發送的訊息，送達順序可能與 CreatedAt 順序不同
+        private static readonly TimeSpan CatchUpOverlap = TimeSpan.FromSeconds(5);
+
         // 編輯與刪除是「先查再寫」，避免互相覆蓋（例如編輯蓋掉剛完成的刪除）
         private static readonly Lock WriteLock = new();
 
@@ -55,6 +58,17 @@ namespace LiveChat.Services
             var entries = ToEntries(all.GetRange(start, end - start), channel, userId);
 
             return new MessagePage(entries, start > 0);
+        }
+
+        public IReadOnlyList<MessageEntry> GetMessagesSince(Guid channelId, Guid userId, DateTime? since)
+        {
+            var channel = RequireMemberChannel(channelId, userId);
+            var missed = _messages
+                .Find(x => x.ChannelId == channelId && (since is null || x.CreatedAt + CatchUpOverlap > since))
+                .OrderBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id);
+
+            return ToEntries(missed, channel, userId);
         }
 
         public MessageEntry GetMessage(Guid messageId, Guid userId)

@@ -44,6 +44,11 @@ builder.Services.AddScoped<IMessageService, MessageService>();
 builder.Services.AddScoped<IReadMarkerService, ReadMarkerService>();
 builder.Services.AddSingleton<IMessageRateLimiter, MessageRateLimiter>();
 
+// 線上狀態與「正在輸入」（記憶體內）
+builder.Services.AddSingleton<IConnectionTracker, ConnectionTracker>();
+builder.Services.AddSingleton<ITypingThrottle, TypingThrottle>();
+builder.Services.AddSingleton<PresenceBroadcaster>();
+
 // SignalR Group 同步
 builder.Services.AddSingleton<ChatGroupSynchronizer>();
 builder.Services.AddSingleton<IChannelMembershipNotifier>(

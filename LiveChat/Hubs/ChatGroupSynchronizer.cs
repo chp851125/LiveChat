@@ -7,42 +7,42 @@ namespace LiveChat.Hubs
 {
     /// <summary>
     /// 讓每條連線的 SignalR Group 與頻道成員資料一致。需以 Singleton 註冊。
-    /// 僅支援單一程序（連線清單存在記憶體）。
+    /// 僅支援單一程序（連線清單在 ConnectionTracker 的記憶體內）。
     /// </summary>
     public class ChatGroupSynchronizer : IChannelMembershipNotifier
     {
         // 「查成員資料 → 改 Group」要一次做完，避免連線當下剛好有成員異動而漏掉
         private readonly SemaphoreSlim _gate = new(1, 1);
-        private readonly Dictionary<Guid, HashSet<string>> _connections = new();
+        private readonly IConnectionTracker _connections;
         private readonly IHubContext<ChatHub> _hubContext;
         private readonly IRepository<ChannelMember> _members;
 
-        public ChatGroupSynchronizer(IHubContext<ChatHub> hubContext, IRepository<ChannelMember> members)
+        public ChatGroupSynchronizer(
+            IHubContext<ChatHub> hubContext,
+            IRepository<ChannelMember> members,
+            IConnectionTracker connections)
         {
+            _connections = connections;
             _hubContext = hubContext;
             _members = members;
         }
 
         public static string GroupName(Guid channelId) => $"channel-{channelId}";
 
-        /// <summary>記錄連線，並加入使用者所屬頻道的 Group。</summary>
-        public async Task ConnectAsync(Guid userId, string connectionId)
+        /// <summary>記錄連線，並加入使用者所屬頻道的 Group。此人因此上線時回傳 true。</summary>
+        public async Task<bool> ConnectAsync(Guid userId, string connectionId)
         {
             await _gate.WaitAsync();
             try
             {
-                if (!_connections.TryGetValue(userId, out var ids))
-                {
-                    ids = new HashSet<string>();
-                    _connections[userId] = ids;
-                }
-
-                ids.Add(connectionId);
+                var becameOnline = _connections.Add(userId, connectionId);
 
                 foreach (var member in _members.Find(x => x.UserId == userId))
                 {
                     await _hubContext.Groups.AddToGroupAsync(connectionId, GroupName(member.ChannelId));
                 }
+
+                return becameOnline;
             }
             finally
             {
@@ -50,16 +50,13 @@ namespace LiveChat.Hubs
             }
         }
 
-        /// <summary>移除連線紀錄；Group 成員由 SignalR 在斷線時自動清除。</summary>
-        public async Task DisconnectAsync(Guid userId, string connectionId)
+        /// <summary>移除連線紀錄；Group 成員由 SignalR 在斷線時自動清除。此人因此離線時回傳 true。</summary>
+        public async Task<bool> DisconnectAsync(Guid userId, string connectionId)
         {
             await _gate.WaitAsync();
             try
             {
-                if (_connections.TryGetValue(userId, out var ids) && ids.Remove(connectionId) && ids.Count == 0)
-                {
-                    _connections.Remove(userId);
-                }
+                return _connections.Remove(userId, connectionId);
             }
             finally
             {
@@ -72,7 +69,8 @@ namespace LiveChat.Hubs
             _gate.Wait();
             try
             {
-                if (!_connections.TryGetValue(userId, out var ids))
+                var ids = _connections.GetConnectionIds(userId);
+                if (ids.Count == 0)
                 {
                     return;
                 }
