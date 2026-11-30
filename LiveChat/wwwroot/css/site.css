@@ -37,21 +37,26 @@ body {
 }
 
 .chat-messages {
-  height: calc(100vh - 21rem);
-  height: calc(100dvh - 21rem);
+  height: calc(100vh - 22.5rem);
+  height: calc(100dvh - 22.5rem);
   min-height: 14rem;
   overflow-y: auto;
 }
 
 /* 停用原因佔掉的高度從訊息區扣回，讓輸入框留在畫面內 */
 .chat-messages:has(~ form #sendRestriction) {
-  height: calc(100vh - 26rem);
-  height: calc(100dvh - 26rem);
+  height: calc(100vh - 27.5rem);
+  height: calc(100dvh - 27.5rem);
 }
 
 .chat-message + .chat-message,
 #messageList:not(:empty) + #pendingMessages > .chat-message:first-child {
   border-top: 1px solid var(--bs-border-color-translucent);
+}
+
+/* 沒人輸入時也保留高度，避免版面跳動 */
+.typing-indicator {
+  height: 1.5rem;
 }
 
 .chat-content {

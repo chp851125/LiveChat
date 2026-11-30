@@ -39,6 +39,7 @@
                 var isCreator = member.Id == Model.Channel.CreatedByUserId;
                 <li class="list-group-item d-flex align-items-center gap-2">
                     <span class="flex-grow-1 text-truncate">@member.DisplayName（@member.UserName）</span>
+                    <span class="badge flex-shrink-0" data-presence-user="@member.Id" hidden></span>
                     @if (isCreator && Model.Channel.Type != ChannelType.Direct)
                     {
                         <span class="badge text-bg-primary flex-shrink-0">建立者</span>

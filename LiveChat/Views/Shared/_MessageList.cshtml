@@ -1,3 +1,4 @@
+@using LiveChat.Controllers
 @using LiveChat.ViewModels
 @model LiveChat.ViewModels.ChannelViewModel
 @{
@@ -7,7 +8,8 @@
 }
 
 @* 訊息由 chat.js 用下方的 template 產生，初始資料與即時更新走同一套畫面 *@
-<div class="chat-messages border rounded p-2 mb-2" id="chatRoom" data-channel-id="@channelId"
+<div class="chat-messages border rounded p-2 mb-1" id="chatRoom" data-channel-id="@channelId"
+     data-user-id="@User.GetUserId()"
      data-latest="@(Model.Before is null ? "true" : "false")"
      data-latest-url="@Url.Action("Details", "Channels", new { id = channelId })">
     @if (messagePage.HasOlder)
