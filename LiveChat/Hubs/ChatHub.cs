@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace LiveChat.Hubs
 {
-    /// <summary>聊天室即時收發。訊息規則全部在 MessageService，這裡只呼叫與回應。</summary>
+    /// <summary>聊天室即時收發與線上狀態。規則全部在 Service，這裡只呼叫與回應。</summary>
     [Authorize]
     public class ChatHub : Hub<IChatClient>
     {
@@ -15,11 +15,21 @@ namespace LiveChat.Hubs
         private readonly IReadMarkerService _readMarkerService;
         private readonly ChatGroupSynchronizer _groups;
 
+        private readonly IConnectionTracker _connections;
+        private readonly ITypingThrottle _typingThrottle;
+        private readonly PresenceBroadcaster _presence;
+
         public ChatHub(
             IMessageService messageService,
             IReadMarkerService readMarkerService,
-            ChatGroupSynchronizer groups)
+            ChatGroupSynchronizer groups,
+            IConnectionTracker connections,
+            ITypingThrottle typingThrottle,
+            PresenceBroadcaster presence)
         {
+            _connections = connections;
+            _typingThrottle = typingThrottle;
+            _presence = presence;
             _messageService = messageService;
             _readMarkerService = readMarkerService;
             _groups = groups;
@@ -29,13 +39,21 @@ namespace LiveChat.Hubs
 
         public override async Task OnConnectedAsync()
         {
-            await _groups.ConnectAsync(UserId, Context.ConnectionId);
+            if (await _groups.ConnectAsync(UserId, Context.ConnectionId))
+            {
+                await _presence.AnnounceAsync(UserId);
+            }
+
             await base.OnConnectedAsync();
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
-            await _groups.DisconnectAsync(UserId, Context.ConnectionId);
+            if (await _groups.DisconnectAsync(UserId, Context.ConnectionId))
+            {
+                await _presence.AnnounceAsync(UserId);
+            }
+
             await base.OnDisconnectedAsync(exception);
         }
 
@@ -61,8 +79,59 @@ namespace LiveChat.Hubs
             }
         }
 
-        /// <summary>聊天室開著時收到新訊息，更新已讀時間（R10）。非成員不動作。</summary>
-        public void MarkAsRead(Guid channelId) => _readMarkerService.MarkAsRead(channelId, UserId);
+        /// <summary>補抓 since（最後收到的訊息時間）之後的訊息；null 代表一則都沒收過。僅限成員。</summary>
+        public ChatCatchUpViewModel GetMessagesSince(Guid channelId, DateTime? since)
+        {
+            try
+            {
+                return ChatCatchUpViewModel.Success(_messageService.GetMessagesSince(channelId, UserId, since));
+            }
+            catch (BusinessRuleException ex)
+            {
+                return ChatCatchUpViewModel.Failure(ex.Message);
+            }
+        }
+
+        /// <summary>聊天室開著時更新已讀時間（R10），並通知自己的其他連線。非成員不動作。</summary>
+        public async Task MarkAsRead(Guid channelId)
+        {
+            _readMarkerService.MarkAsRead(channelId, UserId);
+
+            var others = _connections.GetConnectionIds(UserId).Where(x => x != Context.ConnectionId).ToList();
+            await Clients.Clients(others).ReadStateChanged(channelId);
+        }
+
+        /// <summary>呼叫者加入的每個頻道的未讀數。</summary>
+        public IReadOnlyDictionary<Guid, int> GetUnreadCounts() => _readMarkerService.GetUnreadCounts(UserId);
+
+        public IReadOnlyList<Guid> GetOnlineUsers() => _connections.GetOnlineUserIds();
+
+        /// <summary>通知頻道內其他人「正在輸入」。不能在該頻道發送訊息的人不通知。</summary>
+        public async Task Typing(Guid channelId)
+        {
+            if (!_typingThrottle.TryAcquire(UserId))
+            {
+                return;
+            }
+
+            try
+            {
+                if (_messageService.GetSendRestriction(channelId, UserId) is not null)
+                {
+                    return;
+                }
+            }
+            catch (BusinessRuleException)
+            {
+                // 非成員或無權限：靜默忽略
+                return;
+            }
+
+            // 排除自己的所有連線，其他分頁也不顯示自己
+            await Clients
+                .GroupExcept(ChatGroupSynchronizer.GroupName(channelId), _connections.GetConnectionIds(UserId))
+                .UserTyping(channelId, UserId, Context.User!.Identity!.Name!);
+        }
 
         // 成功：回傳結果給發送者，並通知頻道內的其他連線；違反規則：只回錯誤給發送者
         private async Task<ChatResultViewModel> ChangeMessage(Func<Message> change)

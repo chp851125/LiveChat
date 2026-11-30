@@ -13,6 +13,12 @@ namespace LiveChat.Services
         /// </summary>
         MessagePage GetMessages(Guid channelId, Guid userId, Guid? beforeMessageId = null);
 
+        /// <summary>
+        /// 重連後補抓：取得 since 之後的訊息（舊到新，含少量重疊，呼叫端依 Id 去重）；
+        /// since 為 null 時取全部。僅限成員。
+        /// </summary>
+        IReadOnlyList<MessageEntry> GetMessagesSince(Guid channelId, Guid userId, DateTime? since);
+
         /// <summary>取得某人眼中的一則訊息。僅限成員。</summary>
         MessageEntry GetMessage(Guid messageId, Guid userId);
 

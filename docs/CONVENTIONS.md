@@ -101,27 +101,34 @@
 
 ## 即時通訊（`Hubs/`）
 
-- `ChatHub`（路徑 `/hubs/chat`，需登入，沿用 Cookie）是訊息發送、編輯、刪除的唯一入口，沒有對應的 POST 端點。
-- Hub 方法：`SendMessage`、`EditMessage`、`DeleteMessage`、`GetMessage`、`MarkAsRead`。會回傳結果的方法一律回 `ChatResultViewModel`（`Succeeded`、`Error`、`Message`）；接住 `BusinessRuleException` 回給呼叫者，不丟 `HubException`。
+- `ChatHub`（路徑 `/hubs/chat`，需登入，沿用 Cookie）是全站唯一的 Hub，也是訊息發送、編輯、刪除的唯一入口，沒有對應的 POST 端點。
+- Hub 方法：`SendMessage`、`EditMessage`、`DeleteMessage`、`GetMessage`、`GetMessagesSince`、`MarkAsRead`、`GetUnreadCounts`、`GetOnlineUsers`、`Typing`。回傳訊息結果的方法回 `ChatResultViewModel`（`Succeeded`、`Error`、`Message`），補抓回 `ChatCatchUpViewModel`（`Succeeded`、`Error`、`Messages`）；接住 `BusinessRuleException` 回給呼叫者，不丟 `HubException`。
 - 伺服器事件定義在 `IChatClient`。`MessageChanged(channelId, messageId)` 只帶 Id（新增、編輯、刪除共用），收到的人呼叫 `GetMessage` 取得自己眼中的內容與權限；不把訊息內容或權限廣播給整個 Group。
 - 廣播對象是頻道 Group 扣掉發送者連線；發送者由方法回傳值更新畫面。
 - Group 名稱用 `ChatGroupSynchronizer.GroupName`（`channel-{id}`）；加入與移除只由 `ChatGroupSynchronizer`（Singleton）處理。
 - `ChannelService` 寫入 `ChannelMember` 一律經 `AddMember` / `RemoveMember`，它們呼叫 `IChannelMembershipNotifier` 同步 Group。
 - 連線清單存在記憶體，僅支援單一程序。直接改資料檔（含重置測試資料）不會同步已開啟連線的 Group，重新整理頁面即可。
 - 單則傳入上限 128KB（`Program.cs`）；超過會斷線。
+- 其他事件：`UserTyping`（排除輸入者的所有連線）、`PresenceChanged`（全部連線）、`ReadStateChanged`（自己的其他連線）。
+- 線上狀態唯一來源：`IConnectionTracker`（Singleton，記憶體，不寫 JSON）；同一人所有連線中斷才算離線，沒有緩衝時間（換頁時可能短暫閃一下離線）。連線的加入與移除只由 `ChatGroupSynchronizer` 呼叫；狀態改變時由 `PresenceBroadcaster` 廣播。
+- 正在輸入：`ITypingThrottle`（Singleton）限制同一人 2 秒一次（跨分頁、頻道合併計算）；非成員或不能發送的人不廣播。用戶端送出間隔 2.2 秒，收到後 3 秒沒有新事件或收到該人的新訊息即消失。
+- 補抓：`IMessageService.GetMessagesSince` 回傳基準時間（往前重疊 5 秒）之後的訊息，用戶端依 Id 去重。只補新訊息；斷線期間舊訊息的編輯、刪除要重新整理才會更新。
 - 前端套件：`@microsoft/signalr` 10.0.11，放 `wwwroot/lib/signalr/`（進版控，不用 CDN）。
 
 ## 畫面
 
 - 聊天室是 `Channels/Details`，收發走 SignalR（`wwwroot/js/chat.js`）；需要 JavaScript。
+- 連線只由 `wwwroot/js/realtime.js` 建立（登入後每一頁載入），頁面腳本經 `window.liveChat`（`connection`、`invoke`、`markAsRead`、`onConnected`、`onDisconnected`）使用，不另建連線。
+- 即時未讀數：清單項目標 `data-unread-channel="頻道Id"` 並放 `_UnreadBadge`；數字一律向伺服器取得，前端不自行累加。清單上沒有的新頻道（例如剛建立的私訊）要重新整理才出現。
+- 線上狀態標籤：放 `<span class="badge" data-presence-user="使用者Id" hidden>`（目前用於成員頁）。
 - 訊息畫面只有一套：`_MessageList` 的 `<template>` 由 `chat.js` 填入，頁面初始資料（JSON）與即時更新共用 `ChatMessageViewModel`。使用者內容只用 `textContent` 寫入。
 - 腳本操作的元素：訊息範本內用 `data-field="xxx"`，頁面上唯一的元素用 camelCase 的 `id`。顯示或隱藏用 `hidden` 屬性。
 - 發送中的訊息放 `#pendingMessages`：「傳送中…」→ 成功移到清單；失敗顯示原因、「重試」、「移回輸入框」。編輯、刪除失敗的原因顯示在該則訊息下方。
 - 較早訊息分頁（`?before=`）只更新畫面上已有的訊息；在該頁發送成功後回到最新頁。
-- 聊天室開著且分頁可見時，收到新訊息呼叫 `MarkAsRead`。
-- 目前沒有自動重連與補抓訊息；斷線顯示 `#chatConnectionError`。
+- 聊天室開著且分頁可見時，收到新訊息（含較早訊息分頁）呼叫 `MarkAsRead`。
+- 斷線自動重連（不放棄）；聊天室顯示 `#chatConnectionError`，重連後以斷線時「最後收到的訊息時間」補抓。傳送途中斷線的訊息若補抓到同內容，移除「傳送失敗」項目。
 - 聊天室元件：`_MessageList`、`_MessageComposer`、View Component `ChannelSidebar`；手機版（小於 `md`）清單收進 `#channelDrawer`（Bootstrap `offcanvas-md`）。
-- 未讀數標籤用 `_UnreadBadge`（0 不顯示，超過 99 顯示 `99+`）。
+- 未讀數標籤用 `_UnreadBadge`（0 時輸出但隱藏，超過 99 顯示 `99+`）。
 - 首頁 `Home/Index` 導向頻道清單 `Channels/Index`。
 - 提示訊息：Controller 寫 `TempData["StatusMessage"]`（成功）或 `TempData["ErrorMessage"]`（失敗），由版面的 `_StatusMessages` 顯示。
 - 共用 Partial `_Xxx.cshtml` 放 `Views/Shared/`；頻道類型與封存標籤用 `_ChannelBadges`。

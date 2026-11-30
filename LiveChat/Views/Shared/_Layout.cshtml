@@ -61,6 +61,12 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        @* 登入後每一頁都建立即時連線：線上狀態與未讀數 *@
+        <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
+        <script src="~/js/realtime.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

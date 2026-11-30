@@ -1,6 +1,4 @@
 @model int
 
-@if (Model > 0)
-{
-    <span class="badge rounded-pill text-bg-danger flex-shrink-0 unread-badge">@(Model > 99 ? "99+" : Model.ToString())<span class="visually-hidden"> 則未讀</span></span>
-}
+@* 0 也輸出（隱藏），realtime.js 依所在清單項目的 data-unread-channel 即時更新 *@
+<span class="badge rounded-pill text-bg-danger flex-shrink-0 unread-badge" hidden="@(Model == 0)"><span data-field="unreadCount">@(Model > 99 ? "99+" : Model.ToString())</span><span class="visually-hidden"> 則未讀</span></span>

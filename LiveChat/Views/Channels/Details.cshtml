@@ -52,6 +52,7 @@
         {
             <div class="alert alert-danger py-2 mb-2" id="chatConnectionError" role="alert" hidden></div>
             <partial name="_MessageList" model="Model" />
+            <div class="small text-muted text-truncate typing-indicator" id="typingIndicator" role="status"></div>
             <partial name="_MessageComposer" model="Model" />
         }
         else if (Model.Channel.IsArchived)
@@ -68,7 +69,6 @@
 @section Scripts {
     @if (Model.Messages is not null)
     {
-        <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
         <script src="~/js/chat.js" asp-append-version="true"></script>
     }
 }

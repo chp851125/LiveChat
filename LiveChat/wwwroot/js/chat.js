@@ -1,4 +1,5 @@
 // 聊天室即時收發（Channels/Details）。規則一律由伺服器判斷，這裡只顯示回傳結果。
+// 連線由 realtime.js 管理。
 (() => {
     const room = document.getElementById('chatRoom');
     const channelId = room.dataset.channelId;
@@ -12,11 +13,19 @@
     const connectionError = document.getElementById('chatConnectionError');
     const messageTemplate = document.getElementById('messageTemplate');
     const pendingTemplate = document.getElementById('pendingTemplate');
-    const unavailable = '無法連線到伺服器，請確認網路後重試。';
+    const typingIndicator = document.getElementById('typingIndicator');
+    const userId = room.dataset.userId;
+    const { connection, invoke } = window.liveChat;
 
-    const connection = new signalR.HubConnectionBuilder().withUrl('/hubs/chat').build();
-    let starting = null;
+    // 用戶端間隔略大於伺服器的 2 秒，避免網路抖動讓事件被伺服器丟掉
+    const typingSendInterval = 2200;
+    const typingTimeout = 3000;
+    const typers = new Map(); // userId → { name, timer }
+    let lastTypingSentAt = 0;
     let hasUnseen = false;
+    let lastReceivedAt = null; // 畫面收過的訊息中最晚的 CreatedAt
+    // 需要補抓時的基準時間；undefined 代表目前沒有缺口。斷線當下固定住，之後收到的訊息不會讓基準往後移
+    let catchUpSince;
 
     const field = (element, name) => element.querySelector(`[data-field="${name}"]`);
     const cloneTemplate = (template) => template.content.firstElementChild.cloneNode(true);
@@ -26,33 +35,6 @@
     function showConnectionError(message) {
         connectionError.textContent = message ?? '';
         connectionError.hidden = !message;
-    }
-
-    function ensureConnected() {
-        if (connection.state === signalR.HubConnectionState.Connected) {
-            return Promise.resolve();
-        }
-
-        starting ??= connection.start()
-            // 本階段不補抓訊息：手動重試重新連上後，仍要提醒重新整理
-            .then(() => {
-                if (!connectionError.hidden) {
-                    showConnectionError('已重新連線，但斷線期間的訊息不會自動補上，請重新整理頁面。');
-                }
-            })
-            .finally(() => { starting = null; });
-        return starting;
-    }
-
-    // 回傳 Hub 的 { succeeded, error, message }；連線或伺服器錯誤也轉成同一格式
-    async function invoke(method, ...args) {
-        try {
-            await ensureConnected();
-            return await connection.invoke(method, ...args);
-        } catch (error) {
-            console.error(error);
-            return { succeeded: false, error: unavailable };
-        }
     }
 
     function showError(item, message) {
@@ -133,6 +115,10 @@
 
     // 已在畫面上就原地更新（不打斷編輯中的輸入），否則依發送時間插入
     function upsert(message) {
+        if (lastReceivedAt === null || message.createdAt > lastReceivedAt) {
+            lastReceivedAt = message.createdAt;
+        }
+
         let item = document.getElementById(`message-${message.id}`);
         if (item) {
             fillItem(item, message);
@@ -153,7 +139,60 @@
         }
 
         hasUnseen = false;
-        connection.invoke('MarkAsRead', channelId).catch((error) => console.error(error));
+        window.liveChat.markAsRead(channelId);
+    }
+
+    function renderTypers() {
+        const names = Array.from(typers.values(), (x) => x.name);
+        typingIndicator.textContent = names.length > 0 ? `${names.join('、')} 正在輸入…` : '';
+    }
+
+    function removeTyper(typerId) {
+        clearTimeout(typers.get(typerId)?.timer);
+        if (typers.delete(typerId)) {
+            renderTypers();
+        }
+    }
+
+    // 傳送途中斷線時，伺服器可能其實已收到：補抓到同內容的自己訊息，就移除那筆「傳送失敗」避免重複
+    function dropDeliveredPending(message) {
+        const normalize = (text) => text.replace(/\r\n?/g, '\n').trim();
+        const pending = Array.from(pendingList.querySelectorAll('[data-uncertain="true"]'))
+            .find((x) => normalize(field(x, 'content').textContent) === message.content);
+        pending?.remove();
+    }
+
+    async function catchUp() {
+        // 較早訊息的分頁不插入新訊息
+        if (!isLatestPage || catchUpSince === undefined) {
+            markAsRead();
+            return;
+        }
+
+        const result = await invoke('GetMessagesSince', channelId, catchUpSince);
+        if (!result.succeeded) {
+            // 又斷線的話，下次重連會再補抓；仍連線中才需要提示
+            if (connection.state === signalR.HubConnectionState.Connected) {
+                showConnectionError(`無法補抓遺漏的訊息：${result.error} 請重新整理頁面。`);
+            }
+
+            return;
+        }
+
+        const stickToBottom = isNearBottom();
+        result.messages.forEach((message) => {
+            const isNew = document.getElementById(`message-${message.id}`) === null;
+            upsert(message);
+            if (isNew && message.senderId === userId) {
+                dropDeliveredPending(message);
+            }
+        });
+        catchUpSince = undefined;
+        noMessages.hidden = list.children.length > 0 || pendingList.children.length > 0;
+        markAsRead();
+        if (stickToBottom) {
+            scrollToBottom();
+        }
     }
 
     connection.on('MessageChanged', async (changedChannelId, messageId) => {
@@ -176,6 +215,7 @@
         const isNew = document.getElementById(`message-${messageId}`) === null;
         upsert(result.message);
         if (isNew) {
+            removeTyper(result.message.senderId);
             markAsRead();
         }
 
@@ -184,17 +224,64 @@
         }
     });
 
-    connection.onclose(() => {
-        showConnectionError('即時連線已中斷，期間的新訊息不會顯示，請重新整理頁面。');
+    // 較早訊息的分頁不顯示新訊息，但人仍在這個頻道，一樣標已讀
+    connection.on('MessageChanged', (changedChannelId, messageId) => {
+        if (changedChannelId === channelId && !isLatestPage
+            && document.getElementById(`message-${messageId}`) === null) {
+            markAsRead();
+        }
+    });
+
+    connection.on('UserTyping', (typingChannelId, typerId, name) => {
+        if (typingChannelId !== channelId || typerId === userId) {
+            return;
+        }
+
+        clearTimeout(typers.get(typerId)?.timer);
+        typers.set(typerId, { name, timer: setTimeout(() => removeTyper(typerId), typingTimeout) });
+        renderTypers();
+    });
+
+    input.addEventListener('input', () => {
+        const now = Date.now();
+        if (!input.value.trim() || now - lastTypingSentAt < typingSendInterval
+            || connection.state !== signalR.HubConnectionState.Connected) {
+            return;
+        }
+
+        lastTypingSentAt = now;
+        connection.send('Typing', channelId).catch((error) => console.error(error));
+    });
+
+    window.liveChat.onDisconnected(() => {
+        if (catchUpSince === undefined) {
+            catchUpSince = lastReceivedAt;
+        }
+
+        Array.from(typers.keys()).forEach(removeTyper);
+        showConnectionError('即時連線已中斷，正在重新連線…');
+    });
+
+    window.liveChat.onConnected(() => {
+        showConnectionError(null);
+        sendButton.disabled = sendButton.dataset.restricted === 'true';
+        catchUp();
     });
 
     async function sendPending(item, content) {
         field(item, 'failure').hidden = true;
         field(item, 'status').hidden = false;
         item.classList.remove('is-failed');
+        delete item.dataset.uncertain;
 
         const result = await invoke('SendMessage', channelId, content);
+        // 重連補抓已確認送達並移除了這筆
+        if (!item.isConnected) {
+            return;
+        }
+
         if (!result.succeeded) {
+            item.dataset.uncertain = String(result.uncertain === true);
             field(item, 'status').hidden = true;
             field(item, 'failure').hidden = false;
             showError(item, `傳送失敗：${result.error}`);
@@ -242,11 +329,6 @@
 
     JSON.parse(document.getElementById('initialMessages').textContent).forEach(upsert);
     scrollToBottom();
-
-    ensureConnected()
-        .then(() => { sendButton.disabled = sendButton.dataset.restricted === 'true'; })
-        .catch((error) => {
-            console.error(error);
-            showConnectionError('無法建立即時連線，請重新整理頁面。');
-        });
+    // 頁面產生後到連線建立前的訊息，也靠第一次連線後的補抓取得
+    catchUpSince = lastReceivedAt;
 })();

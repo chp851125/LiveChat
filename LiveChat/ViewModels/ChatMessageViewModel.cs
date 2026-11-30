@@ -8,6 +8,7 @@ namespace LiveChat.ViewModels
     /// </summary>
     public record ChatMessageViewModel(
         Guid Id,
+        Guid SenderId,
         string SenderName,
         string Content,
         string CreatedAt,
@@ -19,6 +20,7 @@ namespace LiveChat.ViewModels
     {
         public static ChatMessageViewModel From(MessageEntry entry) => new(
             entry.Id,
+            entry.SenderId,
             entry.SenderName,
             entry.Content,
             entry.CreatedAt.ToString("o"),
