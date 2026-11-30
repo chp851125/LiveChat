@@ -50,6 +50,7 @@
 
         @if (Model.Messages is not null)
         {
+            <div class="alert alert-danger py-2 mb-2" id="chatConnectionError" role="alert" hidden></div>
             <partial name="_MessageList" model="Model" />
             <partial name="_MessageComposer" model="Model" />
         }
@@ -63,3 +64,11 @@
         }
     </section>
 </div>
+
+@section Scripts {
+    @if (Model.Messages is not null)
+    {
+        <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
+        <script src="~/js/chat.js" asp-append-version="true"></script>
+    }
+}

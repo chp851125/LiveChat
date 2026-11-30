@@ -49,7 +49,8 @@ body {
   height: calc(100dvh - 26rem);
 }
 
-.chat-message + .chat-message {
+.chat-message + .chat-message,
+#messageList:not(:empty) + #pendingMessages > .chat-message:first-child {
   border-top: 1px solid var(--bs-border-color-translucent);
 }
 
@@ -60,6 +61,11 @@ body {
 
 .chat-edit[open] {
   flex-basis: 100%;
+}
+
+/* d-flex 等工具類別會蓋掉 hidden 屬性 */
+.chat-message [hidden] {
+  display: none !important;
 }
 
 .list-group-item.active .unread-badge {

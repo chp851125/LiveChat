@@ -25,7 +25,7 @@
 ## 分層規則
 
 - Service 介面 `IXxxService`，實作 `XxxService`，放 `Services/`。
-- 規則一律寫在 Service，Controller 與 Hub 只負責呼叫與回應。
+- 規則一律寫在 Service，Controller 與 Hub 只負責呼叫與回應。Service 不相依 `Hubs/`；需要通知 Hub 時在 `Services/` 定義介面，由 `Hubs/` 實作。
 - 錯誤訊息用繁體中文，統一由 Service 丟出 `BusinessRuleException`（含訊息）。
 - 所有時間存 UTC，顯示時才轉本地。
 - `BusinessRuleException` 位於 `Services/`；Controller 接住後把 `Message` 顯示給使用者。
@@ -83,7 +83,7 @@
 
 ## 訊息規則（`MessageService`、`ReadMarkerService`）
 
-- 發送、編輯、刪除（R4～R9）一律呼叫 `IMessageService`；Controller 與之後的 Hub 不得重寫或預先判斷規則。
+- 發送、編輯、刪除（R4～R9）一律呼叫 `IMessageService`；Controller 與 Hub 不得重寫或預先判斷規則。
 - 需求未明訂、已確認的規則：
   - 讀取、發送、編輯、刪除都要求操作者目前是頻道成員，Admin 也一樣。
   - 封存頻道完全唯讀，包含刪除。
@@ -99,12 +99,29 @@
 - 異動 `Message` 經由 `MessageService`、異動 `ReadMarker` 經由 `ReadMarkerService`（各自的靜態鎖）。
 - 發送時尚未解析 `@提及`，`MentionUserIds` 為空。
 
+## 即時通訊（`Hubs/`）
+
+- `ChatHub`（路徑 `/hubs/chat`，需登入，沿用 Cookie）是訊息發送、編輯、刪除的唯一入口，沒有對應的 POST 端點。
+- Hub 方法：`SendMessage`、`EditMessage`、`DeleteMessage`、`GetMessage`、`MarkAsRead`。會回傳結果的方法一律回 `ChatResultViewModel`（`Succeeded`、`Error`、`Message`）；接住 `BusinessRuleException` 回給呼叫者，不丟 `HubException`。
+- 伺服器事件定義在 `IChatClient`。`MessageChanged(channelId, messageId)` 只帶 Id（新增、編輯、刪除共用），收到的人呼叫 `GetMessage` 取得自己眼中的內容與權限；不把訊息內容或權限廣播給整個 Group。
+- 廣播對象是頻道 Group 扣掉發送者連線；發送者由方法回傳值更新畫面。
+- Group 名稱用 `ChatGroupSynchronizer.GroupName`（`channel-{id}`）；加入與移除只由 `ChatGroupSynchronizer`（Singleton）處理。
+- `ChannelService` 寫入 `ChannelMember` 一律經 `AddMember` / `RemoveMember`，它們呼叫 `IChannelMembershipNotifier` 同步 Group。
+- 連線清單存在記憶體，僅支援單一程序。直接改資料檔（含重置測試資料）不會同步已開啟連線的 Group，重新整理頁面即可。
+- 單則傳入上限 128KB（`Program.cs`）；超過會斷線。
+- 前端套件：`@microsoft/signalr` 10.0.11，放 `wwwroot/lib/signalr/`（進版控，不用 CDN）。
+
 ## 畫面
 
-- 聊天室是 `Channels/Details`，訊息以一般表單 POST（`Send`、`EditMessage`、`DeleteMessage`）；失敗時直接重新顯示聊天室並保留輸入內容。
+- 聊天室是 `Channels/Details`，收發走 SignalR（`wwwroot/js/chat.js`）；需要 JavaScript。
+- 訊息畫面只有一套：`_MessageList` 的 `<template>` 由 `chat.js` 填入，頁面初始資料（JSON）與即時更新共用 `ChatMessageViewModel`。使用者內容只用 `textContent` 寫入。
+- 腳本操作的元素：訊息範本內用 `data-field="xxx"`，頁面上唯一的元素用 camelCase 的 `id`。顯示或隱藏用 `hidden` 屬性。
+- 發送中的訊息放 `#pendingMessages`：「傳送中…」→ 成功移到清單；失敗顯示原因、「重試」、「移回輸入框」。編輯、刪除失敗的原因顯示在該則訊息下方。
+- 較早訊息分頁（`?before=`）只更新畫面上已有的訊息；在該頁發送成功後回到最新頁。
+- 聊天室開著且分頁可見時，收到新訊息呼叫 `MarkAsRead`。
+- 目前沒有自動重連與補抓訊息；斷線顯示 `#chatConnectionError`。
 - 聊天室元件：`_MessageList`、`_MessageComposer`、View Component `ChannelSidebar`；手機版（小於 `md`）清單收進 `#channelDrawer`（Bootstrap `offcanvas-md`）。
 - 未讀數標籤用 `_UnreadBadge`（0 不顯示，超過 99 顯示 `99+`）。
-- 送出前需確認：表單加 `data-confirm="訊息"`；載入時捲到底的區塊加 `data-scroll-bottom`（皆在 `site.js`）。
 - 首頁 `Home/Index` 導向頻道清單 `Channels/Index`。
 - 提示訊息：Controller 寫 `TempData["StatusMessage"]`（成功）或 `TempData["ErrorMessage"]`（失敗），由版面的 `_StatusMessages` 顯示。
 - 共用 Partial `_Xxx.cshtml` 放 `Views/Shared/`；頻道類型與封存標籤用 `_ChannelBadges`。

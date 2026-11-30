@@ -66,50 +66,6 @@ namespace LiveChat.Controllers
         public IActionResult Members(Guid id) => ShowChannel(id);
 
         [HttpPost]
-        public IActionResult Send(Guid id, string? content)
-        {
-            try
-            {
-                _messageService.Send(id, User.GetUserId(), content ?? string.Empty);
-                return RedirectToAction(nameof(Details), new { id });
-            }
-            catch (ChannelAccessDeniedException ex)
-            {
-                return RedirectToList(ex.Message);
-            }
-            catch (BusinessRuleException ex)
-            {
-                // 直接重新顯示聊天室，保留輸入內容
-                TempData["ErrorMessage"] = ex.Message;
-                return ShowChatRoom(id, before: null, draft: content);
-            }
-        }
-
-        [HttpPost]
-        public IActionResult EditMessage(Guid id, Guid messageId, string? content, Guid? before)
-        {
-            try
-            {
-                _messageService.Edit(messageId, User.GetUserId(), content ?? string.Empty);
-                return RedirectToAction(nameof(Details), new { id, before });
-            }
-            catch (ChannelAccessDeniedException ex)
-            {
-                return RedirectToList(ex.Message);
-            }
-            catch (BusinessRuleException ex)
-            {
-                TempData["ErrorMessage"] = ex.Message;
-                return ShowChatRoom(id, before, draft: content, editingMessageId: messageId);
-            }
-        }
-
-        [HttpPost]
-        public IActionResult DeleteMessage(Guid id, Guid messageId, Guid? before) =>
-            Execute(() => _messageService.Delete(messageId, User.GetUserId()), "已刪除訊息。",
-                RedirectToAction(nameof(Details), new { id, before }));
-
-        [HttpPost]
         public IActionResult Join(Guid id) =>
             Execute(() => _channelService.Join(id, User.GetUserId()), "已加入頻道。",
                 RedirectToAction(nameof(Details), new { id }));
@@ -143,9 +99,8 @@ namespace LiveChat.Controllers
             }
         }
 
-        // 進入聊天室即更新已讀（R10）；POST 失敗時也由此重新顯示，所以指定 View 名稱
-        private IActionResult ShowChatRoom(
-            Guid id, Guid? before, string? draft = null, Guid? editingMessageId = null)
+        // 進入聊天室即更新已讀（R10）
+        private IActionResult ShowChatRoom(Guid id, Guid? before)
         {
             var userId = User.GetUserId();
             try
@@ -153,19 +108,17 @@ namespace LiveChat.Controllers
                 var model = BuildChannelViewModel(id, userId);
                 if (!model.IsMember)
                 {
-                    return View(nameof(Details), model);
+                    return View(model);
                 }
 
                 // 先標記再讀取：期間新進的訊息仍算未讀，不會漏掉
                 _readMarkerService.MarkAsRead(id, userId);
 
-                return View(nameof(Details), model with
+                return View(model with
                 {
                     Messages = _messageService.GetMessages(id, userId, before),
                     SendRestriction = _messageService.GetSendRestriction(id, userId),
-                    Before = before,
-                    Draft = draft,
-                    EditingMessageId = editingMessageId
+                    Before = before
                 });
             }
             catch (ChannelAccessDeniedException ex)
