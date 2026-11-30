@@ -92,6 +92,21 @@ namespace LiveChat.Hubs
             }
         }
 
+        /// <summary>禁言或封存狀態改變後，取得呼叫者能否發送，以及畫面上訊息的最新權限。僅限成員。</summary>
+        public ChatRoomStateViewModel GetChannelState(Guid channelId, Guid[]? messageIds)
+        {
+            try
+            {
+                return ChatRoomStateViewModel.Success(
+                    _messageService.GetSendRestriction(channelId, UserId),
+                    _messageService.GetMessagesByIds(channelId, UserId, messageIds ?? Array.Empty<Guid>()));
+            }
+            catch (BusinessRuleException ex)
+            {
+                return ChatRoomStateViewModel.Failure(ex.Message);
+            }
+        }
+
         /// <summary>聊天室開著時更新已讀時間（R10），並通知自己的其他連線。非成員不動作。</summary>
         public async Task MarkAsRead(Guid channelId)
         {

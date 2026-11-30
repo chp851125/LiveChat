@@ -22,6 +22,9 @@ namespace LiveChat.Services
         /// <summary>取得某人眼中的一則訊息。僅限成員。</summary>
         MessageEntry GetMessage(Guid messageId, Guid userId);
 
+        /// <summary>取得某人眼中的指定訊息（不屬於該頻道的 Id 忽略）。僅限成員。</summary>
+        IReadOnlyList<MessageEntry> GetMessagesByIds(Guid channelId, Guid userId, IReadOnlyCollection<Guid> messageIds);
+
         /// <summary>目前不能在此頻道發送的原因（封存、禁言）；可以發送回傳 null。不含限流與內容檢查。</summary>
         string? GetSendRestriction(Guid channelId, Guid userId);
 
@@ -29,7 +32,7 @@ namespace LiveChat.Services
 
         Message Edit(Guid messageId, Guid userId, string content);
 
-        /// <summary>軟刪除。</summary>
+        /// <summary>軟刪除。刪除他人訊息會寫入稽核紀錄。</summary>
         Message Delete(Guid messageId, Guid userId);
     }
 }

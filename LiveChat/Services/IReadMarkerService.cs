@@ -8,5 +8,8 @@ namespace LiveChat.Services
 
         /// <summary>把該頻道的已讀時間更新為現在。非成員不做任何事。</summary>
         void MarkAsRead(Guid channelId, Guid userId);
+
+        /// <summary>刪除頻道時清掉該頻道所有已讀標記；呼叫前須先移除成員。</summary>
+        void RemoveChannel(Guid channelId);
     }
 }
