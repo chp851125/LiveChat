@@ -1,4 +1,5 @@
 using LiveChat.DevTools;
+using LiveChat.Hubs;
 using LiveChat.Repositories;
 using LiveChat.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -17,6 +18,9 @@ builder.Services.AddControllersWithViews(options =>
         options.Conventions.Add(new DevelopmentOnlyConvention());
     }
 });
+
+// 預設上限 32KB，貼上超長內容會直接斷線；放寬後由 MessageService 回覆字數錯誤（R4）
+builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 128 * 1024);
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -39,6 +43,11 @@ builder.Services.AddScoped<IChannelService, ChannelService>();
 builder.Services.AddScoped<IMessageService, MessageService>();
 builder.Services.AddScoped<IReadMarkerService, ReadMarkerService>();
 builder.Services.AddSingleton<IMessageRateLimiter, MessageRateLimiter>();
+
+// SignalR Group 同步
+builder.Services.AddSingleton<ChatGroupSynchronizer>();
+builder.Services.AddSingleton<IChannelMembershipNotifier>(
+    provider => provider.GetRequiredService<ChatGroupSynchronizer>());
 
 // Development 工具
 if (builder.Environment.IsDevelopment())
@@ -87,5 +96,6 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
 
+app.MapHub<ChatHub>("/hubs/chat");
 
 app.Run();

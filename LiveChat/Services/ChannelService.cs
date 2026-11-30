@@ -13,15 +13,18 @@ namespace LiveChat.Services
         private readonly IRepository<Channel> _channels;
         private readonly IRepository<ChannelMember> _members;
         private readonly IRepository<User> _users;
+        private readonly IChannelMembershipNotifier _notifier;
 
         public ChannelService(
             IRepository<Channel> channels,
             IRepository<ChannelMember> members,
-            IRepository<User> users)
+            IRepository<User> users,
+            IChannelMembershipNotifier notifier)
         {
             _channels = channels;
             _members = members;
             _users = users;
+            _notifier = notifier;
         }
 
         public IReadOnlyList<Channel> GetJoinedChannels(Guid userId)
@@ -265,8 +268,11 @@ namespace LiveChat.Services
         private HashSet<Guid> MemberIds(Guid channelId) =>
             _members.Find(x => x.ChannelId == channelId).Select(x => x.UserId).ToHashSet();
 
-        private void AddMember(Guid channelId, Guid userId) =>
+        private void AddMember(Guid channelId, Guid userId)
+        {
             _members.Add(new ChannelMember { ChannelId = channelId, UserId = userId });
+            _notifier.MembershipChanged(channelId, userId);
+        }
 
         private bool RemoveMember(Guid channelId, Guid userId)
         {
@@ -276,6 +282,7 @@ namespace LiveChat.Services
                 _members.Delete(member.Id);
             }
 
+            _notifier.MembershipChanged(channelId, userId);
             return matches.Count > 0;
         }
     }

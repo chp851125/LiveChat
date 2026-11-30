@@ -52,26 +52,16 @@ namespace LiveChat.Services
             }
 
             var start = Math.Max(0, end - PageSize);
-            var users = _users.GetAll().ToDictionary(x => x.Id);
-            var isAdmin = users.TryGetValue(userId, out var viewer) && viewer.Role == UserRole.Admin;
-            var muteUntil = ActiveMuteUntil(userId);
-            var utcNow = DateTime.UtcNow;
-
-            var entries = all
-                .GetRange(start, end - start)
-                .Select(x => new MessageEntry(
-                    x.Id,
-                    x.SenderId,
-                    users.TryGetValue(x.SenderId, out var sender) ? sender.DisplayName : "未知使用者",
-                    x.IsDeleted ? string.Empty : x.Content,
-                    x.CreatedAt,
-                    x.EditedAt is not null,
-                    x.IsDeleted,
-                    FindEditBlock(x, channel, userId, muteUntil, utcNow) is null,
-                    FindDeleteBlock(x, channel, userId, isAdmin) is null))
-                .ToList();
+            var entries = ToEntries(all.GetRange(start, end - start), channel, userId);
 
             return new MessagePage(entries, start > 0);
+        }
+
+        public MessageEntry GetMessage(Guid messageId, Guid userId)
+        {
+            var message = RequireMessage(messageId);
+            var channel = RequireMemberChannel(message.ChannelId, userId);
+            return ToEntries(new[] { message }, channel, userId)[0];
         }
 
         public string? GetSendRestriction(Guid channelId, Guid userId)
@@ -137,6 +127,27 @@ namespace LiveChat.Services
                 Save(message);
                 return message;
             }
+        }
+
+        private List<MessageEntry> ToEntries(IEnumerable<Message> messages, Channel channel, Guid userId)
+        {
+            var users = _users.GetAll().ToDictionary(x => x.Id);
+            var isAdmin = users.TryGetValue(userId, out var viewer) && viewer.Role == UserRole.Admin;
+            var muteUntil = ActiveMuteUntil(userId);
+            var utcNow = DateTime.UtcNow;
+
+            return messages
+                .Select(x => new MessageEntry(
+                    x.Id,
+                    x.SenderId,
+                    users.TryGetValue(x.SenderId, out var sender) ? sender.DisplayName : "未知使用者",
+                    x.IsDeleted ? string.Empty : x.Content,
+                    x.CreatedAt,
+                    x.EditedAt is not null,
+                    x.IsDeleted,
+                    FindEditBlock(x, channel, userId, muteUntil, utcNow) is null,
+                    FindDeleteBlock(x, channel, userId, isAdmin) is null))
+                .ToList();
         }
 
         /// <summary>R4：去除前後空白後 1～1000 字。換行統一為 \n，一個換行算一字。</summary>
